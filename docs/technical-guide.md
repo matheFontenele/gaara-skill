@@ -38,29 +38,23 @@ No `pip` dependencies. No `sudo` is required for the read-only analysis scripts.
 
 ### 3.1 Download
 
+Gaara is delivered by MCP Market. Two paths:
+
+- **Auto-sync** (Claude Code, Claude Cowork, Codex): install the listing's skill into a toolkit, then run the plugin install command the marketplace shows. Updates arrive automatically.
+- **Direct download**: the whole skill as a `.tar.gz`. Extract it and use the extracted folder as `$GAARA_REPO`.
+
 ```bash
-git clone https://github.com/matheFontenele/gaara-skill.git
+tar -xzf gaara-skill.tar.gz
 cd gaara-skill
 export GAARA_REPO="$PWD"
-printf 'Repository at: %s\n' "$GAARA_REPO"
+printf 'Skill at: %s\n' "$GAARA_REPO"
 ```
 
-With SSH:
+The folder can have any name and live anywhere; the commands below use `$GAARA_REPO`. In a new terminal, set the variable again or `cd` into the folder.
 
-```bash
-git clone git@github.com:matheFontenele/gaara-skill.git
-```
+A downloaded archive is a snapshot: there is no `git pull`. To update, download the new version and replace the folder, keeping your local config and audit files.
 
-The directory can have any name and live anywhere; the commands below use `$GAARA_REPO`. In a new terminal, set the variable again or `cd` into the clone.
-
-Update an existing installation:
-
-```bash
-cd "$GAARA_REPO"
-git pull --ff-only
-```
-
-If you received a `.zip`, extract it and use the extracted directory as `$GAARA_REPO`; updates will not arrive through `git pull`.
+For development against the source repository (private, access required), clone it instead and update with `git pull --ff-only`.
 
 Examples use POSIX/bash syntax. In **fish**, `${VAR:-default}` and `export` do not work; use `set -gx GAARA_REPO (pwd)` and the fish block in §3.3.
 

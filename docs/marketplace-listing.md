@@ -20,13 +20,9 @@ A defensive security copilot for Linux servers and web apps. Triage logs, assess
 
 **License:** Commercial (proprietary). Buyers may use it internally and in client work; no redistribution or resale.
 
-**Install command:**
+**Install:** delivered by MCP Market after purchase — **Install skill → Auto-sync** (Claude Code, Claude Cowork, Codex) or **Direct download** (`.tar.gz` for any agent). No public repository, no external install command.
 
-```bash
-npx skillfish add matheFontenele/gaara-skill
-```
-
-**Repository:** https://github.com/matheFontenele/gaara-skill
+**Support:** [add your support channel] — buyers keep access to the version they paid for.
 
 ---
 
@@ -91,7 +87,7 @@ No. Gaara explains each term on first use and gives you the exact command to rev
 No, not by default. Analysis is read-only. The only write path is the Fail2ban guard, and it requires an explicit `--execute --approved-by` after a reviewed dry-run.
 
 **Which agents does it work with?**
-Any agent that reads `SKILL.md`: Claude Code, Codex, Cursor, OpenCode, Gemini CLI, OpenClaw and 30+ agents supported by skillfish.
+Any agent that loads `SKILL.md`: Claude Code, Codex, Cursor, OpenCode, Gemini CLI, OpenClaw and similar. Auto-sync installs directly into Claude Code, Claude Cowork and Codex; every other agent uses the downloaded archive.
 
 **Does it need internet access?**
 Only for CVE lookups (`--online`). Log triage, posture, PHP auditing and dependency inventory work offline.
@@ -106,7 +102,7 @@ No. The scope is Linux servers and web applications.
 The language you write in. English is the default; Portuguese is fully supported.
 
 **What is included in updates?**
-Fixes and new modules in the 3.x line, delivered through the marketplace/skillfish.
+Fixes and new modules in the 3.x line, delivered through MCP Market. Auto-sync picks them up; manual downloads need a fresh archive.
 
 **What is the refund policy?**
 Follow the marketplace policy. If something is broken, open a support issue with the tested version and a sanitized excerpt.
@@ -133,9 +129,11 @@ Avoid screenshots with real IPs, hostnames, tokens or customer data. Use documen
 - [ ] API keys, `.env`, audit files and customer data absent from the repo.
 - [ ] `TODO.local.md` and internal planning ignored by Git.
 - [ ] Full test suite green.
-- [ ] Install tested from a clean machine with `npx skillfish add`.
+- [ ] Private repository import enabled by MCP Market support (`support@mcpmarket.com`).
+- [ ] Skill imported and a version published from the repository.
+- [ ] Purchase flow tested end to end on a clean machine: checkout → download → install → new session.
 - [ ] Smoke test in at least two agents (Claude Code/Codex/OpenCode).
-- [ ] Version tag published (`v3.0.0`).
+- [ ] Version `v3.0.0` published in the listing and the tag pushed.
 - [ ] Seller account and Stripe Connect verified.
 - [ ] Price, license and refund policy set.
 - [ ] About, features, use cases and FAQ pasted from this deck.

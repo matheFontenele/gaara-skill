@@ -36,39 +36,43 @@ Also included: emergency CVE triage, MITRE ATT&CK mapping, behavioral detection,
 
 ## Install
 
-### With skillfish (recommended)
+Gaara is sold through MCP Market. After purchase the marketplace delivers the package — there is no public clone and no `npx` fetch.
+
+### With the MCP Market Hub plugin (recommended)
+
+On the Gaara listing, choose **Install skill → Auto-sync** for Claude Code, Claude Cowork or Codex. The plugin keeps the installed copy current when a new version is published.
+
+### From the downloaded archive
+
+**Direct download** gives you the whole skill as a `.tar.gz`. Extract it so that `SKILL.md` sits at the top of a folder named `gaara` inside your agent's skills directory:
 
 ```bash
-npx skillfish add matheFontenele/gaara-skill
-```
-
-Skillfish detects your installed agents and copies the skill into the right directory. To pin a version:
-
-```bash
-npx skillfish add matheFontenele/gaara-skill@v3.0.0
-```
-
-### Manual install (Claude Code / Codex / Cursor / OpenCode)
-
-```bash
-git clone https://github.com/matheFontenele/gaara-skill.git
-export GAARA_REPO="$PWD/gaara-skill"
-
 # Claude Code
-mkdir -p ~/.claude/skills && ln -s "$GAARA_REPO" ~/.claude/skills/gaara
+mkdir -p ~/.claude/skills/gaara
+tar -xzf gaara-skill.tar.gz -C ~/.claude/skills/gaara --strip-components=1
 
 # Codex
-mkdir -p ~/.codex/skills && ln -s "$GAARA_REPO" ~/.codex/skills/gaara
+mkdir -p ~/.codex/skills/gaara
+tar -xzf gaara-skill.tar.gz -C ~/.codex/skills/gaara --strip-components=1
 
 # Cursor
-mkdir -p ~/.cursor/skills && ln -s "$GAARA_REPO" ~/.cursor/skills/gaara
+mkdir -p ~/.cursor/skills/gaara
+tar -xzf gaara-skill.tar.gz -C ~/.cursor/skills/gaara --strip-components=1
 
 # OpenCode
-mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills" \
-  && ln -s "$GAARA_REPO" "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara"
+mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara"
+tar -xzf gaara-skill.tar.gz -C "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara" --strip-components=1
 ```
 
-Start a **new session** and ask in natural language. Requirements: Python 3.10+ and standard Linux tools. No root is required for read-only analysis.
+`--strip-components=1` assumes the archive wraps everything in one top-level folder, as multi-file skills usually do. If yours extracts `SKILL.md` directly, drop the flag.
+
+Verify the result, then start a **new session** and ask in natural language:
+
+```bash
+test -f ~/.claude/skills/gaara/SKILL.md && echo "Gaara installed"
+```
+
+Requirements: Python 3.10+ and standard Linux tools. No root is required for read-only analysis. A manual install is a snapshot — download again to update.
 
 ---
 
