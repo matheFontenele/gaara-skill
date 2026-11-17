@@ -1,0 +1,203 @@
+# Gaara — defensive security that explains itself
+
+**Gaara is a defensive security copilot for Linux servers and web applications.** It reads the evidence, separates what is urgent from what can wait, and tells you the next safe step — in plain language, with sources and limits.
+
+Most security tools hand you a wall of CVEs and a risk score. Gaara explains **what the problem is, how it could happen, what the impact is, and what to do first** — while keeping a strict read-only default and an explicit approval gate for any change.
+
+> **Version 3.0.0 — English edition.** Commercial license. Works with Claude Code, Codex, Cursor, OpenCode, Gemini CLI and any agent that supports `SKILL.md`.
+
+---
+
+## Why Gaara
+
+- **Plain language first.** Every finding starts with what it means for your system, not with an acronym.
+- **Evidence, not alarm.** Confirmed, possible and unverified are kept separate. An IP is not an identity; a CVE match is not a confirmed exploit.
+- **Read-only by default.** The analysis scripts do not change the host. A single guarded path exists for Fail2ban bans, with allowlist, TTL, audit and rollback.
+- **Sources or it didn't happen.** External claims require a direct link to the primary source and the retrieval date.
+- **Honest coverage.** What was not assessed is declared as *not assessed* — never as safe.
+
+---
+
+## What it covers
+
+| Question | What Gaara does |
+|---|---|
+| "Was there an attack in this log?" | Triages `auth.log`, web access logs and PHP-FPM logs for brute force, credential stuffing, scanning, path traversal and API abuse. |
+| "Is my server configured securely?" | Checks SSH, firewall, kernel settings, permissions, TLS, Docker, listening ports, updates and drift against a baseline. |
+| "Have I been breached?" | Guides read-only IoC collection, preserves evidence with hashes and a chain of custody, and separates containment from cleanup. |
+| "Does my project have vulnerable dependencies?" | Builds a dependency inventory, correlates CVEs via OSV/NVD, checks CISA KEV and EPSS, maps to OWASP Top 10:2025, and exports SBOM (CycloneDX/SPDX) and SARIF. |
+| "Is my old PHP still safe?" | Audits legacy code statically and explains the risk of end-of-life runtimes with no patch — containment and migration instead of fictional fixes. |
+| "How do I explain this to leadership?" | Produces a short executive summary with priorities, effort, ownership and one next safe step. |
+| "Can I block this IP?" | Uses a guarded Fail2ban workflow: dry-run first, allowlist, TTL, anti-lockout checks, audit log and rollback. |
+
+Also included: emergency CVE triage, MITRE ATT&CK mapping, behavioral detection, guided assessments, incident-response runbooks and a versioned JSON finding schema.
+
+---
+
+## Install
+
+### With skillfish (recommended)
+
+```bash
+npx skillfish add matheFontenele/gaara-skill
+```
+
+Skillfish detects your installed agents and copies the skill into the right directory. To pin a version:
+
+```bash
+npx skillfish add matheFontenele/gaara-skill@v3.0.0
+```
+
+### Manual install (Claude Code / Codex / Cursor / OpenCode)
+
+```bash
+git clone https://github.com/matheFontenele/gaara-skill.git
+export GAARA_REPO="$PWD/gaara-skill"
+
+# Claude Code
+mkdir -p ~/.claude/skills && ln -s "$GAARA_REPO" ~/.claude/skills/gaara
+
+# Codex
+mkdir -p ~/.codex/skills && ln -s "$GAARA_REPO" ~/.codex/skills/gaara
+
+# Cursor
+mkdir -p ~/.cursor/skills && ln -s "$GAARA_REPO" ~/.cursor/skills/gaara
+
+# OpenCode
+mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills" \
+  && ln -s "$GAARA_REPO" "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara"
+```
+
+Start a **new session** and ask in natural language. Requirements: Python 3.10+ and standard Linux tools. No root is required for read-only analysis.
+
+---
+
+## Quick start
+
+```text
+Analyze /var/log/auth.log and tell me whether someone is trying to break in.
+
+My server is running PHP 5.6 and cannot be upgraded. What is the real risk?
+
+Does this project have known vulnerabilities? Focus on what is reachable.
+
+I think I was breached. What should I do first without destroying evidence?
+
+Explain this finding to someone who is not technical.
+```
+
+If the request is too broad, Gaara asks at most three questions: OS/stack, exposure (internet/VPN/internal) and what prompted the question.
+
+---
+
+## How a response looks
+
+Every answer follows the same order:
+
+1. **Summary for you** — what was found and whether it needs action now.
+2. **What it means** — the possible consequence, without claiming it already happened.
+3. **Confirmed / possible / unverified** — evidence, hypothesis and gap kept apart.
+4. **Next safe step** — one concrete action, its goal, effort, and whether it is read-only, network or a change.
+
+For vulnerabilities, Gaara always uses four blocks:
+
+1. **What it is**
+2. **How it happens**
+3. **What the impact is**
+4. **How to prevent or remediate**
+
+Technical details (CVE, CVSS, file:line, sources) come after the explanation, not instead of it.
+
+---
+
+## Safety model
+
+| Control | Behavior |
+|---|---|
+| Analysis scripts | Read-only: `log_triage.py`, `harden_check.py`, `php_audit.py`, `deps_audit.py`, `assessment_report.py`, `ir_triage.sh` |
+| Network access | Only with explicit `--online` (CVE sources) |
+| Secret handling | Passwords, tokens, cookies, JWTs, keys and e-mail addresses are redacted before output |
+| Changes | Require explicit approval in the same session, minimal scope, TTL, audit and rollback |
+| Fail2ban | The only write path; dry-run by default, allowlist, anti-lockout checks, `0600` JSONL audit |
+| Refused work | Pentesting, exploits, third-party scanning, bypasses, malware reverse engineering, Windows/AD IR |
+
+Gaara does not install tools, edit `sshd_config`, flush jails, disable firewalls, delete logs or run destructive commands. If a capability is unavailable, it says **not executed** and explains what is missing.
+
+> Redaction is an additional protection, not an absolute guarantee. Review output before sharing it.
+
+---
+
+## What is included
+
+```text
+SKILL.md                  intent router, safety rules, output contract
+references/               16 focused modules loaded on demand
+scripts/                  8 analysis and reporting tools
+assets/                   configuration examples
+docs/                     technical guide and marketplace material
+tests/                    193 tests, including golden outputs
+```
+
+**Scripts**
+
+| Script | Purpose |
+|---|---|
+| `log_triage.py` | Auth/web/PHP-FPM log triage, JSON or Markdown |
+| `harden_check.py` | Linux posture, score, drift and coverage |
+| `php_audit.py` | Static PHP audit, including 5→8 migration blockers |
+| `deps_audit.py` | Dependency CVE inventory, SBOM and SARIF |
+| `assessment_report.py` | Consolidates saved JSON reports |
+| `ir_triage.sh` | Read-only incident IoC collection |
+| `f2b_guard.py` | Guarded Fail2ban check/ban/unban/sweep |
+| `save_log_report.py` | Writes a redacted report after confirmation |
+
+---
+
+## Scope and limitations
+
+- **Linux and web applications.** Windows, Active Directory and macOS incident response are out of scope.
+- **Not a scanner.** Gaara correlates what is installed and configured; it does not exploit or fuzz.
+- **Not a certification.** A posture score measures only the controls that were evaluated. Low coverage is reported as insufficient, not as a good grade.
+- **Not a replacement for a security professional, backups, monitoring or an incident-response process.** It organizes the problem and helps you decide.
+- **Dependency coverage is not absolute.** Docker layers, proprietary binaries, non-PHP code and unknown flaws are declared *not assessed*.
+
+---
+
+## FAQ
+
+**Do I need to know Linux?**
+It helps, but it is not required to start. Gaara explains the terms and shows the exact command for you to review.
+
+**Does it work offline?**
+Most analysis works offline. CVE lookups require network access (`--online`); without it, Gaara states what was not evaluated.
+
+**Can I use it in production?**
+Read-only analysis, yes. Any change must be tested, explicitly approved and have a rollback path.
+
+**Does it change my server on its own?**
+No. The only write path is the guarded Fail2ban workflow, and it requires an explicit `--execute --approved-by` after a reviewed dry-run.
+
+**Is the security score a certification?**
+No. It is an estimate based on the evaluated controls, with declared coverage.
+
+**Which agents are supported?**
+Any agent that reads `SKILL.md`, including Claude Code, Codex, Cursor, OpenCode, Gemini CLI and OpenClaw. Skillfish installs to 30+ agents.
+
+**Which language does it answer in?**
+The language you write in. English is the default; Portuguese is fully supported.
+
+---
+
+## Support
+
+- Documentation: [`docs/technical-guide.md`](docs/technical-guide.md)
+- Issues and questions: open an issue in this repository or use the support channel provided with your purchase.
+- When reporting a problem, include the tested version (`git rev-parse --short HEAD`), the agent used, the command and a sanitized excerpt. Never paste secrets, `.env` files or customer data.
+
+---
+
+## License
+
+Commercial license. You may use Gaara in your own organization and in client work, but you may not redistribute, resell or publish the skill files. See [`LICENSE`](LICENSE) for the full terms.
+
+Third-party names and trademarks belong to their respective owners.

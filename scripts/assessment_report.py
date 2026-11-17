@@ -1,0 +1,450 @@
+#!/usr/bin/env python3
+"""assessment_report.py — summarizes Gaara reports for a non-technical decision.
+
+Read-only on the JSON reports provided. It does not run scanners, does not access
+the network, does not open the project and does not change hosts. The output separates
+observed signals, possible impacts and what still needs confirmation.
+
+Usage:
+    python3 assessment_report.py --input api=/tmp/api-deps.json \
+        --input web=/tmp/web-deps.json --input php=/tmp/php-audit.json
+    python3 assessment_report.py --input api=/tmp/api.json --format json \
+        --output /tmp/summary.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+from typing import Any, Sequence
+
+VERSION = "1.0.0"
+MAX_INPUT_BYTES = 64 * 1024 * 1024
+SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+SEVERITY_LABEL = {"critical": "Critical", "high": "High", "medium": "Medium", "low": "Low"}
+
+ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+MARKDOWN_RE = re.compile(r"([\\`*_{}\[\]()#+!|<>])")
+
+
+def plain(value: Any, limit: int = 400) -> str:
+    text = ANSI_RE.sub("", str(value or ""))
+    text = CONTROL_RE.sub(" ", text)
+    text = " ".join(text.split())
+    if len(text) > limit:
+        text = text[: limit - 1].rstrip() + "…"
+    return text
+
+
+def md(value: Any, limit: int = 400) -> str:
+    return MARKDOWN_RE.sub(r"\\\1", plain(value, limit))
+
+
+def load_report(spec: str) -> tuple[str, dict[str, Any]]:
+    if "=" in spec:
+        label, filename = spec.split("=", 1)
+    else:
+        filename = spec
+        label = Path(filename).stem
+    label = plain(label, 80)
+    if not label or not filename:
+        raise ValueError("use --input label=path.json or --input path.json")
+    path = Path(filename)
+    try:
+        if path.stat().st_size > MAX_INPUT_BYTES:
+            raise ValueError(f"report above the {MAX_INPUT_BYTES}-byte limit")
+        report = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"could not read {label}: {exc}") from exc
+    if not isinstance(report, dict):
+        raise ValueError(f"{label}: the JSON root must be an object")
+    if not isinstance(report.get("findings", []), list):
+        raise ValueError(f"{label}: findings must be a list")
+    if not isinstance(report.get("scan", {}), dict) or not isinstance(report.get("summary", {}), dict):
+        raise ValueError(f"{label}: invalid scan/summary structure")
+    return label, report
+
+
+def _cve_id(finding: dict[str, Any]) -> str | None:
+    category = str(finding.get("category", ""))
+    match = re.search(r"CVE-\d{4}-\d{4,}", category, re.IGNORECASE)
+    if match:
+        return match.group(0).upper()
+    observations = finding.get("observations") or {}
+    for alias in observations.get("aliases") or []:
+        match = re.search(r"CVE-\d{4}-\d{4,}", str(alias), re.IGNORECASE)
+        if match:
+            return match.group(0).upper()
+    return None
+
+
+def _advisory_id(finding: dict[str, Any]) -> str:
+    cve = _cve_id(finding)
+    if cve:
+        return cve
+    observations = finding.get("observations") or {}
+    aliases = observations.get("aliases") or []
+    for alias in aliases:
+        if str(alias).upper().startswith("GHSA-"):
+            return plain(alias, 80).upper()
+    title = str(finding.get("title", ""))
+    match = re.match(r"(GHSA-[\w-]+|OSV-[\w-]+)", title, re.IGNORECASE)
+    return match.group(1).upper() if match else ""
+
+
+def _package(finding: dict[str, Any]) -> tuple[str, str]:
+    observations = finding.get("observations") or {}
+    name = str(observations.get("package") or "")
+    version = str(observations.get("installed") or "")
+    if name:
+        return name, version
+    title = str(finding.get("title", ""))
+    match = re.search(r"\b(?:in|em)\s+(.+?)\s+([^\s]+)$", title)
+    return (match.group(1), match.group(2)) if match else ("", "")
+
+
+def _finding_identity(label: str, finding: dict[str, Any]) -> tuple[str, ...]:
+    category = str(finding.get("category", ""))
+    advisory = _advisory_id(finding)
+    package, version = _package(finding)
+    if advisory:
+        return ("advisory", advisory, package.lower(), version)
+    title = plain(finding.get("title", ""), 240).lower()
+    evidence = finding.get("evidence") or []
+    locator = plain(evidence[0].get("locator", ""), 120).lower() if evidence else ""
+    # IDs F-001 are regenerated per report; do not use them as cross-report identity.
+    local_disambiguator = "" if locator else str(finding.get("id", ""))
+    return (label.lower(), category.lower(), title, locator, local_disambiguator)
+
+
+def _priority(finding: dict[str, Any]) -> tuple[str, str]:
+    severity = str(finding.get("severity", "low"))
+    observations = finding.get("observations") or {}
+    if severity in {"critical", "high"}:
+        if observations.get("kev"):
+            return "Investigate first", "There is a high/critical finding associated with a flaw in the actively exploited catalog. This does not prove an attack against this system."
+        return "Investigate first", "The report classifies this finding as high/critical. Confirm the impact and scope before changing production."
+    if severity == "medium":
+        return "Investigate and plan", "There is a relevant signal that deserves confirmation; the report does not, by itself, demonstrate exploitation or impact in production."
+    return "Track or fix in a batch", "The report classifies this finding as low; keep the evidence and handle it according to the project context."
+
+
+def _plain_finding(finding: dict[str, Any]) -> str:
+    category = str(finding.get("category", ""))
+    package, version = _package(finding)
+    if category.startswith("cve/") or category == "supply-chain/known-vulnerability":
+        item = f"{package} {version}".strip() or "a component"
+        advisory = _advisory_id(finding)
+        reference = f" ({advisory})" if advisory else ""
+        return (f"The report links {item}{reference} to a security advisory. "
+                "That confirms the association recorded in the analysis; it does not confirm that the same version is in production, "
+                "that the affected feature is used or that there was exploitation.")
+    if category.startswith("code/") or category.startswith("legacy/"):
+        return ("The analysis found a code or runtime pattern that deserves review. "
+                "The pattern alone does not prove that an attacker can exploit it.")
+    if category.startswith("detection/"):
+        return ("The report found activity consistent with this signal in the records analyzed. "
+                "That does not, by itself, confirm that an attempt succeeded.")
+    if category.startswith("posture/"):
+        return ("The check observed a configuration that deserves attention in this scope. "
+                "Confirm that the report matches the server and environment you want to assess.")
+    if category.startswith("ir/"):
+        return ("The report found a signal that must be investigated while preserving the evidence. "
+                "Do not conclude compromise without sufficient correlation.")
+    return "The report contains a finding to review; confirm the scope and the evidence before acting."
+
+
+def _evidence_refs(finding: dict[str, Any]) -> list[str]:
+    refs: list[str] = []
+    for evidence in finding.get("evidence") or []:
+        source = str(evidence.get("source") or "")
+        if source.startswith("/"):
+            source = Path(source).name
+        locator = plain(evidence.get("locator", ""), 120)
+        if source or locator:
+            ref = f"{source}:{locator}" if locator else source
+            if ref not in refs:
+                refs.append(ref)
+    return refs[:4]
+
+
+def _safe_coverage(coverage: dict[str, Any]) -> dict[str, Any]:
+    # Keep only scalar counts needed for the summary; dependency inventories,
+    # source URLs, and arbitrary nested metadata belong in the original report.
+    allowed = {
+        "dependencies", "dependencies_unpinned", "manifests_found",
+        "manifests_parsed", "manifests_failed", "queried", "with_advisory",
+        "docker_images",
+    }
+    return {
+        key: value for key, value in coverage.items()
+        if key in allowed and isinstance(value, (str, int, float, bool, type(None)))
+    }
+
+
+def build_assessment(reports: list[tuple[str, dict[str, Any]]]) -> dict[str, Any]:
+    grouped: dict[tuple[str, ...], dict[str, Any]] = {}
+    report_summaries: list[dict[str, Any]] = []
+    not_evaluated: list[str] = []
+    not_observed: list[str] = []
+    counts = Counter({level: 0 for level in SEVERITY_ORDER})
+    kev_unique: set[str] = set()
+    cves: set[str] = set()
+    advisories: set[str] = set()
+
+    for label, report in reports:
+        scan = report.get("scan", {})
+        summary = report.get("summary", {})
+        coverage = summary.get("coverage") or {}
+        if not isinstance(coverage, dict):
+            coverage = {}
+        scan_limits = scan.get("limits") or {}
+        findings = report.get("findings") or []
+        report_summaries.append({
+            "label": label,
+            "tool": plain(scan.get("tool", "unidentified tool"), 80),
+            "finished_at": plain(scan.get("finished_at", ""), 40),
+            "finding_records": len(findings),
+            "coverage": _safe_coverage(coverage),
+            "scan_limits": scan_limits,
+            "score": summary.get("score"),
+            "not_observed": [plain(x, 240) for x in (summary.get("not_observed") or [])[:8]],
+            "not_evaluated": [plain(x, 240) for x in (coverage.get("not_evaluated") or [])[:8]],
+        })
+        for note in report_summaries[-1]["not_evaluated"]:
+            not_evaluated.append(f"{label}: {note}")
+        for note in report_summaries[-1]["not_observed"]:
+            not_observed.append(f"{label}: {note}")
+
+        for finding in findings:
+            if not isinstance(finding, dict):
+                continue
+            severity = str(finding.get("severity", "low"))
+            if severity not in counts:
+                severity = "low"
+            identity = _finding_identity(label, finding)
+            observations = finding.get("observations") or {}
+            advisory = _advisory_id(finding)
+            if advisory:
+                advisories.add(advisory)
+            if advisory.startswith("CVE-"):
+                cves.add(advisory)
+            if observations.get("kev"):
+                kev_unique.add(advisory or identity[-1])
+            item = grouped.get(identity)
+            if item is None:
+                action, explanation = _priority(finding)
+                package, version = _package(finding)
+                item = {
+                    "label": label,
+                    "severity": severity,
+                    "confidence": str(finding.get("confidence", "low")),
+                    "title": plain(finding.get("title", "Untitled finding"), 300),
+                    "category": plain(finding.get("category", ""), 120),
+                    "advisory_id": advisory or None,
+                    "package": plain(package, 180),
+                    "version": plain(version, 100),
+                    "priority": action,
+                    "priority_explanation": explanation,
+                    "plain_explanation": _plain_finding(finding),
+                    "evidence": _evidence_refs(finding),
+                    "sources": [label],
+                    "occurrences": 1,
+                    "kev": bool(observations.get("kev")),
+                }
+                grouped[identity] = item
+            else:
+                item["occurrences"] += 1
+                if label not in item["sources"]:
+                    item["sources"].append(label)
+                if SEVERITY_ORDER[severity] < SEVERITY_ORDER[item["severity"]]:
+                    item["severity"] = severity
+                item["kev"] = item["kev"] or bool(observations.get("kev"))
+                action, explanation = _priority({
+                    "severity": item["severity"],
+                    "observations": {"kev": item["kev"]},
+                })
+                item["priority"] = action
+                item["priority_explanation"] = explanation
+
+    findings = sorted(grouped.values(), key=lambda item: (
+        SEVERITY_ORDER[item["severity"]],
+        0 if item.get("advisory_id") in kev_unique else 1,
+        item["label"].lower(),
+        item["title"].lower(),
+    ))
+    for item in findings:
+        counts[item["severity"]] += 1
+
+    high_or_critical = counts["critical"] + counts["high"]
+    if high_or_critical:
+        headline = (f"The reports provided contain {high_or_critical} finding(s) classified as high/critical. "
+                   "That indicates investigation priority; it does not confirm exploitation or impact in production.")
+    elif findings:
+        headline = (f"The reports provided contain {len(findings)} finding(s), with no high/critical classification. "
+                    "The scope and gaps of each analysis still need to be considered.")
+    else:
+        headline = ("The reports provided contain no findings. This is not a security certificate: "
+                    "the conclusion applies only to what was analyzed and to the sources consulted.")
+
+    if findings:
+        recommended_next = findings[0]["priority_explanation"]
+    else:
+        recommended_next = "Review the coverage and confirm that the reports match the code and environment you intended."
+
+    return {
+        "assessment_version": VERSION,
+        "summary": {
+            "headline": headline,
+            "reports_received": len(reports),
+            "unique_findings": len(findings),
+            "unique_advisories": len(advisories),
+            "severity_counts": dict(counts),
+            "unique_cves": len(cves),
+            "findings_with_kev": len(kev_unique),
+            "next_step": recommended_next,
+            "not_a_compromise_verdict": True,
+        },
+        "reports": report_summaries,
+        "findings": findings,
+        "not_evaluated": list(dict.fromkeys(not_evaluated)),
+        "not_observed": list(dict.fromkeys(not_observed)),
+        "limitations": [
+            "This file only summarizes the reports provided; it does not run scanners or validate their results.",
+            "A local report does not confirm the deployed version, real exposure, use of a vulnerable feature or exploitation.",
+            "A finding missing from a report does not prove remediation; compare scope, coverage, date and sources.",
+        ],
+    }
+
+
+def render_markdown(assessment: dict[str, Any]) -> str:
+    summary = assessment["summary"]
+    lines = [
+        "# Security summary for decision",
+        "",
+        "## Summary for you",
+        "",
+        summary["headline"],
+        "",
+        "This document summarizes existing reports; it ran no additional analysis and changed no systems.",
+        "",
+        "## What the reports found",
+        "",
+        (f"**Unique findings:** {summary['unique_findings']} · "
+         f"**Unique advisories:** {summary['unique_advisories']} · "
+         f"**CVEs identified:** {summary['unique_cves']} · "
+         f"**KEV findings:** {summary['findings_with_kev']}"),
+        "",
+        "| Technical severity | Count | How to read it |\n|---|---:|---|",
+        f"| Critical | {summary['severity_counts']['critical']} | Requires confirmation and high priority; it does not mean an attack occurred. |",
+        f"| High | {summary['severity_counts']['high']} | Investigate before the medium items; validate exposure and use. |",
+        f"| Medium | {summary['severity_counts']['medium']} | Confirm the condition and plan handling that fits. |",
+        f"| Low | {summary['severity_counts']['low']} | Track it or group it with low-risk fixes. |",
+        "",
+    ]
+    if findings := assessment["findings"]:
+        lines += ["## Priorities", ""]
+        for index, finding in enumerate(findings[:3], 1):
+            lines += [
+                f"### {index}. [{SEVERITY_LABEL[finding['severity']]}] {md(finding['title'], 240)}",
+                "",
+                f"**What it means:** {md(finding['plain_explanation'])}",
+                f"**Priority:** {md(finding['priority'])} — {md(finding['priority_explanation'])}",
+                f"**Report confidence:** {md(finding['confidence'])}.",
+                f"**Report(s):** {', '.join(md(x, 80) for x in finding['sources'])}.",
+            ]
+            if finding["evidence"]:
+                lines.append("**Reference:** " + ", ".join(f"`{md(x, 180)}`" for x in finding["evidence"]))
+            if finding["advisory_id"]:
+                lines.append(f"**Technical identifier:** `{md(finding['advisory_id'], 80)}`.")
+            lines.append("")
+        if len(findings) > 3:
+            lines += [f"There are {len(findings) - 3} more finding(s) in the technical JSON annex or in the original reports.", ""]
+    else:
+        lines += ["No finding was included in the reports received. That does not prove the absence of vulnerabilities.", ""]
+
+    lines += ["## Where this summary came from", "", "| Report | Tool | Date | Records | Declared coverage |",
+              "|---|---|---|---:|---|"]
+    for report in assessment["reports"]:
+        coverage = report["coverage"] or {}
+        coverage_text = []
+        if "dependencies" in coverage:
+            coverage_text.append(f"{coverage['dependencies']} dependencies")
+        if "manifests_found" in coverage:
+            coverage_text.append(f"{coverage.get('manifests_parsed', '?')}/{coverage['manifests_found']} manifests read")
+        limits = report.get("scan_limits") or {}
+        if limits.get("php_files") is not None:
+            coverage_text.append(f"{limits['php_files']} PHP files")
+        if isinstance(report.get("score"), (int, float)):
+            coverage_text.append(f"host score {report['score']} (partial coverage possible)")
+        lines.append(
+            f"| {md(report['label'], 80)} | {md(report['tool'], 80)} | "
+            f"{md(report['finished_at'] or 'no date', 40)} | {report['finding_records']} | "
+            f"{md('; '.join(coverage_text) or 'see annex / original report', 160)} |"
+        )
+    lines += ["", "## What has not been assessed yet", ""]
+    if assessment["not_evaluated"]:
+        lines.extend(f"- {md(note, 240)}" for note in assessment["not_evaluated"][:12])
+    else:
+        lines.append("The reports received did not declare structured gaps in this section.")
+    lines += ["", "## What was not observed in the data analyzed", ""]
+    if assessment["not_observed"]:
+        lines.extend(f"- {md(note, 240)}" for note in assessment["not_observed"][:12])
+    else:
+        lines.append("The reports did not bring structured 'not observed' items.")
+    lines += ["", "## Next safe step", "", md(summary["next_step"]), "",
+              "Before updating dependencies, changing configuration or rotating credentials, confirm the affected environment, compatibility and authorization.",
+              "", "## Limits of this summary", ""]
+    lines.extend(f"- {md(note, 260)}" for note in assessment["limitations"])
+    lines += ["", "## Summarized technical annex", "", "| Priority | Finding | Category | Occurrences | Reference evidence |",
+              "|---|---|---|---:|---|"]
+    for finding in findings:
+        refs = ", ".join(finding["evidence"]) or "no structured reference"
+        lines.append(
+            f"| {SEVERITY_LABEL[finding['severity']]} | {md(finding['title'], 180)} | "
+            f"`{md(finding['category'], 100)}` | {finding['occurrences']} | {md(refs, 200)} |"
+        )
+    lines += ["", "> For the complete evidence, sources and redacted excerpts, consult the original JSON report. This summary does not replace those records.", ""]
+    return "\n".join(lines)
+
+
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="assessment_report.py",
+        description="Summarizes Gaara JSON reports into an understandable decision.",
+        epilog="Only reads the JSON files provided; it runs no scanners and does not access the network.",
+    )
+    parser.add_argument("--input", action="append", required=True, metavar="[LABEL=]FILE.json",
+                        help="existing JSON report; repeat to combine analyses")
+    parser.add_argument("--format", choices=("md", "json"), default="md")
+    parser.add_argument("--output", help="output file; default: stdout")
+    return parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = parse_args(argv)
+    try:
+        reports = [load_report(spec) for spec in args.input]
+        labels = [label.lower() for label, _ in reports]
+        if len(set(labels)) != len(labels):
+            raise ValueError("--input labels must be unique")
+        assessment = build_assessment(reports)
+        output = (render_markdown(assessment) if args.format == "md"
+                  else json.dumps(assessment, ensure_ascii=False, indent=2))
+        if args.output:
+            Path(args.output).write_text(output + "\n", encoding="utf-8")
+        else:
+            print(output)
+        return 0
+    except (OSError, ValueError) as exc:
+        print(f"could not build the summary: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":  # pragma: no cover
+    sys.exit(main())

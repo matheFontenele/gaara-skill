@@ -1,0 +1,85 @@
+GAARA — COMMERCIAL LICENSE
+Copyright (c) 2026 Matheus Fontenele. All rights reserved.
+
+This license governs the use of the Gaara skill, including its instructions,
+reference files, scripts, tests, assets and documentation (the "Product").
+
+1. GRANT OF LICENSE
+
+Subject to payment of the applicable fee and to the terms below, the Licensor
+grants the Licensee a non-exclusive, non-transferable, worldwide license to:
+
+  a) install and use the Product on systems owned or controlled by the
+     Licensee, or on systems the Licensee is authorized to administer;
+  b) use the Product in the Licensee's professional services, including
+     assessing client environments, provided the Product itself is not
+     redistributed to the client;
+  c) make a reasonable number of copies for backup, testing and internal
+     deployment within the same organization;
+  d) modify the Product for the Licensee's internal use. Modified versions
+     remain subject to this license and may not be distributed.
+
+2. RESTRICTIONS
+
+The Licensee may not:
+
+  a) sell, resell, sublicense, rent, lease, lend or otherwise distribute the
+     Product or any substantial portion of it;
+  b) publish the Product, in whole or in part, in a public repository,
+     marketplace, course, book, newsletter or similar channel;
+  c) provide the Product to third parties as a standalone product or as part
+     of a competing product or service;
+  d) remove or alter copyright, license or attribution notices;
+  e) use the Product to perform offensive security work, to attack systems
+     without authorization, or in violation of applicable law.
+
+3. OWNERSHIP
+
+The Product is licensed, not sold. The Licensor retains all right, title and
+interest in the Product, including all intellectual property rights. No rights
+are granted except as expressly stated in this license.
+
+4. UPDATES
+
+The Licensee is entitled to updates made available through the channel used
+for the original purchase, for as long as that channel provides them. The
+Licensor is not obligated to release updates or to maintain compatibility with
+any particular operating system, agent or third-party service.
+
+5. NO WARRANTY
+
+THE PRODUCT IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, ACCURACY AND NON-INFRINGEMENT. THE PRODUCT
+PROVIDES SECURITY GUIDANCE AND AUTOMATED ANALYSIS; IT DOES NOT GUARANTEE THAT
+ANY SYSTEM IS SECURE OR FREE OF VULNERABILITIES. SECURITY DECISIONS REMAIN THE
+RESPONSIBILITY OF THE LICENSEE.
+
+6. LIMITATION OF LIABILITY
+
+TO THE MAXIMUM EXTENT PERMITTED BY LAW, THE LICENSOR SHALL NOT BE LIABLE FOR
+ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL OR PUNITIVE DAMAGES, NOR FOR
+ANY LOSS OF DATA, PROFITS, REVENUE, BUSINESS OR GOODWILL, ARISING OUT OF OR
+RELATED TO THE USE OF OR INABILITY TO USE THE PRODUCT. THE LICENSOR'S TOTAL
+LIABILITY UNDER THIS LICENSE SHALL NOT EXCEED THE AMOUNT PAID BY THE LICENSEE
+FOR THE PRODUCT.
+
+7. TERMINATION
+
+This license terminates automatically if the Licensee breaches any of its
+terms. On termination, the Licensee must stop using the Product and delete all
+copies in its possession or control. Sections 2, 3, 5, 6 and 8 survive
+termination.
+
+8. GENERAL
+
+This license is governed by the laws of the Federative Republic of Brazil.
+The parties submit to the exclusive jurisdiction of the courts of the
+Licensee's domicile for individuals, or of the Licensor's registered address
+for organizations, unless mandatory law provides otherwise. If any provision
+is held unenforceable, the remaining provisions remain in effect. This license
+is the entire agreement regarding the Product and supersedes prior
+understandings on the same subject.
+
+For licensing questions, contact the copyright holder through the channel
+provided with the purchase.

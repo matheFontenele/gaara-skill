@@ -1,0 +1,560 @@
+# Gaara — Technical Guide
+
+This guide covers installation, permissions, manual script usage, portability and troubleshooting. For the product overview, start with the [README](../README.md).
+
+---
+
+## 1. What the skill covers
+
+Gaara is a defensive security copilot for Linux servers and web applications. It combines on-demand references with standard-library Python scripts:
+
+- log triage (`auth.log`, web access logs, PHP-FPM);
+- Linux posture, score and drift;
+- static PHP auditing and 5→8 migration blockers;
+- dependency inventory, CVE correlation, SBOM and SARIF;
+- guided consolidation of saved reports;
+- read-only incident-response collection;
+- guarded Fail2ban operations;
+- redacted report generation.
+
+It does not perform offensive work, scan third parties or run a patch you did not authorize.
+
+---
+
+## 2. Requirements
+
+- An agent that consumes `SKILL.md` — OpenCode, Claude Code, Codex, Cursor, Hermes Agent, Gemini/Antigravity — or a generic agent with file access and, optionally, shell access.
+- Git to clone and update the repository.
+- Python **3.10+** (3.12+ recommended). All analysis scripts use only the standard library. `poetry.lock` and `Cargo.lock` require 3.11+ (`tomllib`).
+- Bash for `scripts/ir_triage.sh`.
+- Optional: `NVD_API_KEY` to enrich CVSS in batches without hitting the NIST rate limit.
+- Optional: Fail2ban, Docker, `sshd`, `ufw`, `nft`, `iptables` and `ss`, depending on what you want to audit.
+
+No `pip` dependencies. No `sudo` is required for the read-only analysis scripts. Incident response and host posture assume Linux; log triage and PHP auditing are portable to other systems with Python.
+
+---
+
+## 3. Installation
+
+### 3.1 Download
+
+```bash
+git clone https://github.com/matheFontenele/gaara-skill.git
+cd gaara-skill
+export GAARA_REPO="$PWD"
+printf 'Repository at: %s\n' "$GAARA_REPO"
+```
+
+With SSH:
+
+```bash
+git clone git@github.com:matheFontenele/gaara-skill.git
+```
+
+The directory can have any name and live anywhere; the commands below use `$GAARA_REPO`. In a new terminal, set the variable again or `cd` into the clone.
+
+Update an existing installation:
+
+```bash
+cd "$GAARA_REPO"
+git pull --ff-only
+```
+
+If you received a `.zip`, extract it and use the extracted directory as `$GAARA_REPO`; updates will not arrive through `git pull`.
+
+Examples use POSIX/bash syntax. In **fish**, `${VAR:-default}` and `export` do not work; use `set -gx GAARA_REPO (pwd)` and the fish block in §3.3.
+
+### 3.2 Where to install
+
+The repository **is** the skill: the entry point is `SKILL.md`, and references load on demand. Keep one source of truth and point each harness at it.
+
+| Harness | Destination | How |
+|---|---|---|
+| OpenCode | `~/.config/opencode/skills/gaara` | symlink or copy |
+| Claude Code | `~/.claude/skills/gaara` or `.claude/skills/gaara` | symlink or copy |
+| Codex | `~/.codex/skills/gaara` | symlink or copy |
+| Hermes Agent | `~/.hermes/skills/security/gaara` | symlink or copy |
+| Gemini/Antigravity | `~/.gemini/skills/gaara` | if the version supports `SKILL.md` |
+| Cursor/Cline | project rule | manual pointer to `SKILL.md` |
+| Generic chat/API | prompt + files | attach `SKILL.md` plus the route reference |
+
+The destination must end in `gaara`, because the frontmatter `name` must match the directory. If the destination already exists, remove the old link (`rm <destination>`) instead of overwriting a real directory; `ln -s` fails when the path exists.
+
+### 3.3 OpenCode
+
+```bash
+cd "$GAARA_REPO"
+mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills"
+ln -s "$GAARA_REPO" "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara"
+readlink -f "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara"
+```
+
+The last command must point to the repository root. Open a new OpenCode session.
+
+If an old symlink exists, remove only the link:
+
+```bash
+rm "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara"
+```
+
+Do not overwrite a real directory.
+
+**Fish:**
+
+```fish
+set -gx GAARA_REPO (pwd)
+
+set -l config_home $HOME/.config
+if set -q XDG_CONFIG_HOME
+    set config_home $XDG_CONFIG_HOME
+end
+
+mkdir -p $config_home/opencode/skills
+if test -L $config_home/opencode/skills/gaara
+    rm $config_home/opencode/skills/gaara
+end
+ln -s $GAARA_REPO $config_home/opencode/skills/gaara
+readlink -f $config_home/opencode/skills/gaara
+```
+
+#### Skill permission
+
+In OpenCode, the symlink alone does not guarantee the skill is loaded. The `skill` permission must allow Gaara. **In OpenCode V2**, permissions are an array in `~/.config/opencode/opencode.json`:
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permissions": [
+    { "action": "skill", "resource": "*", "effect": "allow" }
+  ]
+}
+```
+
+If your version uses the keyed format:
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permission": {
+    "skill": {
+      "gaara": "allow"
+    }
+  }
+}
+```
+
+Use the format supported by your version. A `deny` rule prevents the skill from loading even when the file is installed correctly.
+
+### 3.4 Hermes Agent
+
+```bash
+cd "$GAARA_REPO"
+mkdir -p ~/.hermes/skills/security
+ln -s "$GAARA_REPO" ~/.hermes/skills/security/gaara
+hermes skills list | grep -i gaara
+```
+
+In `~/.hermes/config.yaml`, expose the directory and enable write approval:
+
+```yaml
+# ~/.hermes/config.yaml
+skills:
+  external_dirs:
+    - ~/.agents/skills
+  write_approval: true
+```
+
+`write_approval: true` is recommended: Hermes can create and modify skills, and a writable symlink would let the agent modify the source. That gate does not replace Gaara's approval gate for actions on the system.
+
+### 3.5 Codex
+
+```bash
+cd "$GAARA_REPO"
+mkdir -p ~/.codex/skills
+ln -s "$GAARA_REPO" ~/.codex/skills/gaara
+```
+
+Codex also reads `AGENTS.md` for project instructions, but that is not required to load a skill. The entry point remains `SKILL.md`.
+
+### 3.6 Claude Code
+
+Personal install:
+
+```bash
+cd "$GAARA_REPO"
+mkdir -p ~/.claude/skills
+ln -s "$GAARA_REPO" ~/.claude/skills/gaara
+```
+
+Project install (run at the root of the project that will use the skill, not in the clone):
+
+```bash
+mkdir -p .claude/skills
+ln -s "$GAARA_REPO" .claude/skills/gaara
+```
+
+Open a new session and invoke `/gaara` or ask in natural language.
+
+### 3.7 Gemini/Antigravity and other harnesses
+
+If your version installs skills in `~/.gemini/skills`:
+
+```bash
+mkdir -p ~/.gemini/skills
+ln -s "$GAARA_REPO" ~/.gemini/skills/gaara
+```
+
+If it only accepts `GEMINI.md`, create a short project pointer:
+
+```markdown
+# Gaara
+
+Read `/path/to/gaara-skill/SKILL.md` before answering about defensive security.
+Load the route reference from `references/`. Scripts are in `scripts/`.
+Do not assume root, shell or network access.
+```
+
+For **Cursor/Cline**, use a rule file (`.cursor/rules/gaara.mdc` or `.clinerules`) pointing to `SKILL.md`, the references and the scripts.
+
+For **chat/API without filesystem**, attach `SKILL.md` and the route reference; deliver commands for human execution instead of simulating tool output.
+
+These adapters are manual in this version. `AGENTS.md`, `manifest.json`, `references/agent-contract.md`, `adapters/` and `scripts/install.py` are on the portability roadmap but are not in the repository yet.
+
+### 3.8 Copy and minimal runtime
+
+For a static install, copy only what is needed to run:
+
+```bash
+cd "$GAARA_REPO"
+DEST="$HOME/.hermes/skills/security/gaara"
+mkdir -p "$DEST"
+cp -a SKILL.md references scripts assets "$DEST/"
+```
+
+Do not copy `tests/`, `docs/` or acceptance records into an agent runtime. That reduces context, prevents the agent from reading historical planning and stops scanners from flagging the fake "secrets" in fixtures.
+
+### 3.9 Permissions
+
+```bash
+cd "$GAARA_REPO"
+chmod +x scripts/*.py scripts/*.sh
+```
+
+The analysis scripts are read-only. `f2b_guard.py` changes Fail2ban only when it receives `--execute` and `--approved-by` in the same call.
+
+---
+
+## 4. First steps
+
+### 4.1 Ask in natural language
+
+In a new session, ask directly:
+
+- "Analyze `/var/log/auth.log` for the last 24 hours and tell me whether there was an attack."
+- "Is my server secure? Run a posture audit."
+- "I have PHP 5.6 exposed; what do I do about PHP2Shell?"
+- "Does this PHP code have `eval` or SQL injection? What breaks on PHP 8?"
+- "I have dependency, PHP and log JSONs; summarize what I should investigate first."
+- "I want to ban `203.0.113.45` in the `sshd` jail; show me the dry-run."
+
+The skill selects the reference and script; you do not need to memorize commands.
+
+To consolidate saved reports, the guided routine runs no scanners: it reads only the specified JSON files and produces a Markdown or JSON summary. See `references/guided-assessment.md`.
+
+In Hermes, the same request can use `/gaara`:
+
+```bash
+hermes chat -q "/gaara I have PHP 5.6 exposed; what do I do about PHP2Shell?"
+```
+
+### 4.2 Run the scripts manually
+
+Set the installed skill directory:
+
+```bash
+# Choose one harness and keep one line active:
+GAARA_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara"
+# GAARA_HOME="$HOME/.hermes/skills/security/gaara"
+# GAARA_HOME="$HOME/.codex/skills/gaara"
+# GAARA_HOME="$HOME/.claude/skills/gaara"
+```
+
+If you run outside the skill directory, point to the Fail2ban config explicitly:
+
+```bash
+export GAARA_F2B_CONFIG="$GAARA_HOME/assets/config.json"
+```
+
+Log triage:
+
+```bash
+python3 "$GAARA_HOME/scripts/log_triage.py" /var/log/auth.log /var/log/nginx/access.log --since 24h
+python3 "$GAARA_HOME/scripts/log_triage.py" app.log --format md --output /tmp/triage.md
+```
+
+Incident response (read-only):
+
+```bash
+sudo "$GAARA_HOME/scripts/ir_triage.sh" --output /root/gaara-ir.json
+"$GAARA_HOME/scripts/ir_triage.sh" --root /mnt/image --format md
+```
+
+PHP code audit:
+
+```bash
+python3 "$GAARA_HOME/scripts/php_audit.py" /var/www/app --format md --output /tmp/php-audit.md
+python3 "$GAARA_HOME/scripts/php_audit.py" app/ --include-vendor
+```
+
+Posture and drift:
+
+```bash
+python3 "$GAARA_HOME/scripts/harden_check.py" --format md --output /tmp/posture.md
+python3 "$GAARA_HOME/scripts/harden_check.py" --write-baseline /tmp/gaara-baseline.json
+python3 "$GAARA_HOME/scripts/harden_check.py" --baseline /tmp/gaara-baseline.json --format md
+python3 "$GAARA_HOME/scripts/harden_check.py" --app-root /var/www/app
+```
+
+Inventory, SBOM, SARIF and comparison:
+
+```bash
+python3 "$GAARA_HOME/scripts/deps_audit.py" /var/www/app --online --format json --output /tmp/before.json
+python3 "$GAARA_HOME/scripts/deps_audit.py" /var/www/app --format cyclonedx --output /tmp/sbom.cdx.json
+python3 "$GAARA_HOME/scripts/deps_audit.py" /var/www/app --format spdx --output /tmp/sbom.spdx.json
+python3 "$GAARA_HOME/scripts/deps_audit.py" /var/www/app --online --format sarif --output /tmp/results.sarif
+# Next assessment, repeat the same scope/sources, save another JSON and compare:
+python3 "$GAARA_HOME/scripts/deps_audit.py" --compare /tmp/before.json /tmp/after.json --format md
+```
+
+SBOMs reflect only the recognized inventory; they do not invent hashes, licenses or relationships the scanner did not observe. SARIF exports findings, and the comparison does not prove a change in the deployed environment.
+
+Fail2ban (dry-run by default):
+
+```bash
+python3 "$GAARA_HOME/scripts/f2b_guard.py" check --jail sshd --ip 203.0.113.45
+python3 "$GAARA_HOME/scripts/f2b_guard.py" ban --ip 203.0.113.45 --jail sshd \
+  --severity high --confidence high \
+  --reason "312 SSH failures in 31 min" --evidence "auth.log:1234-1560"
+```
+
+Execute only after review:
+
+```bash
+python3 "$GAARA_HOME/scripts/f2b_guard.py" ban ... --execute --approved-by your-name
+python3 "$GAARA_HOME/scripts/f2b_guard.py" unban --ip 203.0.113.45 --jail sshd \
+  --reason "false positive" --execute --approved-by your-name
+python3 "$GAARA_HOME/scripts/f2b_guard.py" sweep
+```
+
+### 4.3 Configure Fail2ban
+
+`f2b_guard.py` does not create a jail or a firewall. It operates on an existing Fail2ban installation.
+
+```bash
+cd "$GAARA_REPO"
+cp assets/config.example.json assets/config.json
+chmod 600 assets/config.json
+```
+
+If you installed a copy, the config lives in the copy directory. Edit `assets/config.json` and review:
+
+- `allowed_jails`: only the jails you want to allow;
+- `allowlist`: ranges that can never be banned;
+- `protected_ips`: management/console IPs;
+- `audit_path`: path to the audit JSONL;
+- `ttl`: default TTLs and the global ceiling.
+
+The default path is `assets/config.json`; use `--config` or `GAARA_F2B_CONFIG` for another file. The script fails closed if the file is missing, invalid or unreadable.
+
+---
+
+## 5. Portability and tool contract
+
+### 5.1 Core and adapter
+
+The core is portable and should not be rewritten per harness:
+
+- `SKILL.md` — router and rules;
+- `references/` — on-demand knowledge;
+- `scripts/` — standard-library tools;
+- `assets/` — config and baseline.
+
+The adapter is harness-specific: install path, file-read tool name, shell tool name and approval policy.
+
+### 5.2 Capabilities and degradation
+
+| Capability | Expected behavior |
+|---|---|
+| Reads files | Analyzes logs, code and configuration normally |
+| Has shell/terminal | May run the scripts, but changes nothing without approval |
+| Has network | May use `--online` for CVE sources; otherwise works offline |
+| Has no shell | Provides commands for human execution; never invents output |
+| Has no write access | Reports and recommendations only |
+
+The skill must declare what it could not do. "Not executed" is a valid result; simulated output is not.
+
+---
+
+## 6. Security and limits
+
+- Analysis scripts are read-only and do not use `sudo`.
+- `deps_audit.py` is offline by default; only `--online` reaches OSV/NVD/KEV/EPSS.
+- Secrets are redacted by default in `php_audit.py`, `log_triage.py` and reports. Redaction is an extra protection, not a guarantee.
+- Changes require explicit approval in the same session, minimal scope, audit and rollback. The only write path is `f2b_guard.py`.
+- Gaara never installs tools, edits `sshd_config`, flushes jails, disables firewalls, deletes logs or runs destructive commands.
+- `harden_check.py` marks controls it cannot inspect as `unknown`, not as compliant. A score is computed only with sufficient coverage.
+
+---
+
+## 7. Tests
+
+Full suite:
+
+```bash
+python3 -m unittest discover -s tests -p "test_*.py" -v
+```
+
+No-network sandbox:
+
+```bash
+docker build -f tests/sandbox/Dockerfile -t gaara-sandbox .
+docker run --rm --network none gaara-sandbox
+```
+
+The suite has **193 tests** covering log triage/redaction, incident response, PHP auditing, dependencies, Fail2ban, hardening, assessment reports and saved reports. The sandbox uses `python:3.12-slim`, with no real Fail2ban and no access to the host.
+
+Hermes smoke test, after installation:
+
+```bash
+hermes skills list | grep -i gaara
+hermes chat -q "/gaara analyze /var/log/auth.log and tell me whether there was an attack"
+```
+
+In OpenCode, open a new session and ask:
+
+```text
+use the gaara skill to analyze tests/corpus/auth-sample.log and tell me whether there was an attack
+```
+
+Confirm in the transcript that the `skill` tool was called and `SKILL.md`/`references/...` were read.
+
+Acceptance records live in `tests/expected/`:
+
+- `triage-2026-10-24.md`
+- `ir-2026-10-24.md`
+- `php-audit-2026-10-24.md`
+- `f2b-2026-10-24.md`
+- `harden-2026-10-25.md`
+- `appsec-2026-10-29.md`
+- `trigger-2026-10-24.md`
+
+---
+
+## 8. Structure
+
+```
+SKILL.md                     skill entry point and router
+references/                  knowledge loaded on demand
+scripts/                     standard-library tools
+assets/                      example config and baseline
+tests/                       deterministic suite and fixtures
+LICENSE                      commercial license
+.gitignore                   protection for config, secrets and caches
+.dockerignore                minimal build context
+docs/                        technical guide and marketplace material
+```
+
+Planned portability layer:
+
+```
+AGENTS.md                    universal entry for harnesses that read AGENTS.md
+manifest.json                metadata and capabilities
+references/agent-contract.md tool contract and degradation
+adapters/                    per-harness instructions
+scripts/install.py           install/symlink per target
+scripts/check_portability.py automated checks
+tests/test_portability.py    frontmatter, links, stdlib and install tests
+```
+
+Main references:
+
+- `references/finding-schema.md` — finding contract;
+- `references/safe-operations.md` — action policy;
+- `references/hardening-linux.md` — posture, score and drift;
+- `references/legacy-stacks.md` — PHP 5/EOL;
+- `references/emergency-cve.md` — emergency CVE;
+- `references/appsec-assessment.md` — project vulnerabilities and OWASP Top 10:2025 mapping;
+- `references/security-communication.md` — plain explanations, fact vs. hypothesis and non-specialist recommendations;
+- `references/vulnerability-standard.md` — four-block standard for explaining vulnerabilities;
+- `references/vuln-sources.md` — OSV, NVD, KEV, EPSS: endpoints, cache and citation;
+- `references/incident-response.md` — incident response;
+- `references/EXTENDING.md` — how to add a module.
+
+---
+
+## 9. Troubleshooting
+
+| Symptom | Likely cause | What to do |
+|---|---|---|
+| Skill does not load in OpenCode | broken symlink, `SKILL.md` outside the root or `permissions` set to `deny` | `readlink -f`; check `SKILL.md`; adjust `permissions` (§3.3); `/reload` |
+| OpenCode does not show the skill | session started before installation or `deny` permission | check `permissions[].action: "skill"`; `/reload`; open a new session |
+| Skill loads but is not used | trigger not recognized or stale session | ask explicitly "use the gaara skill" and check the transcript |
+| Guide command fails in fish | POSIX syntax (`${VAR:-default}`, `export`) | use the fish equivalents in §3.3 or run with `bash` |
+| Codex/Claude does not load it | wrong directory | check `~/.codex/skills/gaara` or `~/.claude/skills/gaara` |
+| Hermes does not list Gaara | wrong destination or stale session | check `~/.hermes/skills/security/gaara/SKILL.md` and open a new session |
+| `/gaara` is missing in Hermes | skill installed after the session started | `/reset` or a new session |
+| Hermes modifies skill files | `skill_manage` with a writable symlink | `skills.write_approval: true` or use a copy |
+| `ufw status` fails | requires root | the script does not use `sudo`; treat it as `unknown` and confirm in the console |
+| SSH controls missing | no `sshd`/`sshd_config` | expected; the report marks `unknown` |
+| Docker not audited | no socket permission | run as a user in the correct group or accept `unknown` |
+| Score looks low or odd | partial coverage | read `Coverage` and `Not observed`; do not compare different hosts |
+| Unexpected drift | baseline from another host or a real change | check `baseline_host`, `score_delta` and the changed item |
+| Fail2ban refuses a ban | IP in allowlist, CIDR, invalid jail or missing approval | read the message; the script fails closed |
+| `deps_audit.py` finds everything clean | no manifest, or `--online` was not used | check `coverage` in the report: `queried: 0` means nothing was queried |
+| `deps_audit.py` misses a package | unrecognized manifest or unresolved version | `--list-parsers`; generate the lockfile (`composer install`, `npm install`, `pip-compile`) |
+| `deps_audit.py` fails with 429 | NVD rate limit | use `NVD_API_KEY`, `--nvd off` or `--offline` with cache |
+| Dependency report says "not assessed" | source unavailable, Docker image or non-PHP code | correct behavior; see `coverage.sources[].error` |
+| Comparison lists no components | old reports without `summary.coverage.inventory` | generate both reports in JSON with the current version |
+| Baseline refused | invalid JSON, wrong version or symlink | regenerate with `--write-baseline` into a regular file |
+| Agent without shell does not execute | harness without a terminal | receive the command and run it manually; do not accept simulated output |
+
+---
+
+## 10. Uninstall
+
+Remove only the installation links; the repository is not changed.
+
+```bash
+rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara"
+rm -f "$HOME/.hermes/skills/security/gaara"
+rm -f "$HOME/.agents/skills/gaara"
+rm -f "$HOME/.codex/skills/gaara"
+rm -f "$HOME/.claude/skills/gaara"
+rm -f "$HOME/.gemini/skills/gaara"
+```
+
+If you used a copy instead of a symlink, remove the corresponding directory. Remove Fail2ban config/audit only after reviewing:
+
+```bash
+# review audit_path before deleting any JSONL
+```
+
+---
+
+## 11. Distribution and contributions
+
+Before shipping a change:
+
+- the full suite must be green;
+- no real secret in code, tests or fixtures;
+- no offensive code or third-party scanning;
+- documentation and examples must be reproducible;
+- scope changes must be discussed before implementation.
+
+Versioning follows `MAJOR.MINOR.PATCH` in `SKILL.md`. Reference modules carry their own version in the HTML frontmatter.
+
+---
+
+## 12. License
+
+Gaara is distributed under a **commercial license**. Use in your own organization and in client work is permitted; redistribution, resale and public publication of the skill files are not. See [`LICENSE`](../LICENSE).

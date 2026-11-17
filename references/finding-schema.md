@@ -1,0 +1,372 @@
+<!-- gaara-module
+id: finding-schema
+version: 2.0.0
+requires: []
+scripts: []
+-->
+
+# Finding Schema
+
+> Gaara's single output contract. Every script — present or future — emits **this** format. It is what lets new tools be plugged in without rewriting the report, severity or action logic.
+
+---
+
+## 1. Why it exists
+
+Without a schema, each script becomes a dialect: one uses "high", another "High", another only free text. Then the agent has to reinterpret case by case — and gets it wrong.
+
+With a schema:
+
+- the severity matrix applies the same way to everything;
+- the report is generated once, for any source;
+- tests compare JSON, not text;
+- adding a tool = adding an adapter, not touching the core.
+
+---
+
+## 2. Structure
+
+```json
+{
+  "schema_version": "1.0",
+  "scan": {
+    "id": "gaara-20261024-0001",
+    "tool": "log_triage",
+    "host": "legacy-srv",
+    "started_at": "2026-10-24T02:00:00Z",
+    "finished_at": "2026-10-24T02:03:12Z",
+    "window": { "from": "2026-10-23T02:00:00Z", "to": "2026-10-24T02:00:00Z" },
+    "sources": ["/var/log/auth.log"],
+    "limits": { "bytes_read": 262144, "lines_read": 8123, "truncated": false }
+  },
+  "findings": [
+    {
+      "id": "F-001",
+      "title": "SSH brute force with spraying",
+      "category": "detection/ssh-brute-force",
+      "severity": "high",
+      "confidence": "high",
+      "mitre": ["T1110.001", "T1110.003"],
+      "frameworks": [],
+      "evidence": [
+        {
+          "source": "auth.log",
+          "locator": "lines 120-260",
+          "excerpt": "Failed password for invalid user admin from 203.0.113.45 port 51234 ssh2",
+          "redacted": true
+        }
+      ],
+      "observations": {
+        "count": 130,
+        "window_start": "2026-10-24T02:10:00Z",
+        "window_end": "2026-10-24T02:41:00Z",
+        "actors": ["203.0.113.45"],
+        "distinct_users": 8
+      },
+      "impact": "Attempted unauthorized SSH access. No success observed.",
+      "recommendation": {
+        "action": "ban",
+        "target": "203.0.113.45",
+        "ttl_seconds": 86400,
+        "command": "fail2ban-client set sshd banip 203.0.113.45",
+        "rollback": "fail2ban-client set sshd unbanip 203.0.113.45",
+        "requires_approval": true
+      },
+      "false_positive_notes": "Corporate NAT can concentrate several users on the same IP.",
+      "not_observed": ["no Accepted for this IP in the window"]
+    }
+  ],
+  "summary": {
+    "verdict": "attention",
+    "counts": { "critical": 0, "high": 1, "medium": 0, "low": 0 },
+    "correlations": [
+      {
+        "key": "203.0.113.45",
+        "findings": ["F-001"],
+        "note": "the IP also appears in a path scan"
+      }
+    ],
+    "not_observed": ["no outbound connection attributed to the web account"]
+  }
+}
+```
+
+---
+
+## 3. Mandatory fields
+
+### 3.1 `scan`
+
+| Field | Type | Rule |
+|---|---|---|
+| `id` | string | `gaara-YYYYMMDD-NNNN`, unique per run |
+| `tool` | string | Name of the script that produced it |
+| `project` | string | Optional; name of the project/directory analyzed |
+| `host` | string | Hostname or identifier |
+| `started_at` / `finished_at` | ISO 8601 UTC | Mandatory |
+| `window.from` / `window.to` | ISO 8601 UTC | Window analyzed |
+| `sources` | array | Files, commands or APIs consulted |
+| `limits` | object | Volume read and whether truncation occurred |
+
+#### 3.1.1 `scan.artifacts` (optional, collector/audit)
+
+A host collector or static auditor may record the files whose hashes were computed **before** any action:
+
+```json
+"artifacts": [
+  { "path": "/var/www/html/uploads/photo.php.jpg",
+    "sha256": "badec688…",
+    "bytes": "43",
+    "mtime": "2026-10-24T22:24:03Z" }
+]
+```
+
+Optional field; when present, each `path` appears exactly once and the hash matches the original file. The `<output>.sha256` manifest (e.g. `report.json.sha256`) is the plain-text version for verification outside the host.
+
+### 3.2 `findings[]`
+
+| Field | Type | Rule |
+|---|---|---|
+| `id` | string | `F-NNN`, sequential within the scan |
+| `title` | string | Short, specific, no sensationalism |
+| `category` | string | From the closed list (§4) |
+| `severity` | enum | `critical` \| `high` \| `medium` \| `low` |
+| `confidence` | enum | `high` \| `medium` \| `low` |
+| `evidence` | array | **Minimum 1** item |
+| `impact` | string | What the attacker can achieve, in practice |
+| `recommendation.action` | enum | §5 |
+| `recommendation.requires_approval` | bool | `true` if it changes the system |
+| `false_positive_notes` | string | When applicable |
+| `not_observed` | array | Absences relevant to the decision |
+
+Optional: `mitre`, `frameworks`, `observations`, `recommendation.command/rollback/ttl_seconds/target`.
+
+### 3.3 `evidence[]`
+
+| Field | Rule |
+|---|---|
+| `source` | File (log or code), command, API or bulletin |
+| `locator` | Line, range, timestamp or ID |
+| `excerpt` | **≤ 500 characters, always redacted** |
+| `redacted` | `false` only when there is provably no secret |
+| `source_type` | `log` \| `code` \| `command` \| `api` \| `advisory` |
+| `url` | **Mandatory when `source_type = advisory`** |
+| `retrieved_at` | Date the external source was consulted (ISO 8601) |
+
+Without `locator`, the evidence is not verifiable — and an unverifiable finding is not a finding.
+
+`redacted: false` is acceptable only in an authorized forensic setting (`--redact off --redact-off-reason`). In that case the report **does not circulate** and custody follows `safe-operations.md`.
+
+### 3.4 `summary`
+
+| Field | Rule |
+|---|---|
+| `verdict` | `stable` \| `attention` \| `incident` |
+| `counts` | Must add up exactly to the total of `findings` |
+| `correlations[]` | Each internal `findings[]` must exist |
+| `not_observed` | List of relevant absences |
+| `coverage` | Optional (schema 1.1). Declared coverage — see §3.4.1 |
+
+#### 3.4.1 `summary.coverage` (optional, schema 1.1)
+
+A dependency audit must declare what it was able to look at. Without that, "no findings" is indistinguishable from "nothing was read".
+
+```json
+"coverage": {
+  "manifests_found": 5,
+  "manifests_parsed": 4,
+  "manifests_failed": 1,
+  "dependencies": 118,
+  "dependencies_unpinned": 2,
+  "docker_images": 1,
+  "inventory": [
+    { "type": "library", "ecosystem": "npm", "name": "lodash",
+      "version": "4.17.20", "scope": "runtime", "pinned": true,
+      "sources": ["package-lock.json"] }
+  ],
+  "queried": 116,
+  "with_advisory": 4,
+  "skipped_ecosystems": ["rpm"],
+  "sources": [
+    { "name": "OSV.dev", "url": "https://api.osv.dev/v1/querybatch",
+      "retrieved_at": "2026-10-29T14:02:00Z", "stale": false,
+      "cached": false, "error": null }
+  ],
+  "not_evaluated": ["OWASP A01 and A06", "non-PHP code"]
+}
+```
+
+Rules:
+
+- `manifests_parsed + manifests_failed == manifests_found`.
+- `sources[]` lists **every** source attempted, including the one that failed (`error` filled in). An unavailable source does not disappear from the report.
+- `stale: true` means an expired cache; the finding that depends on it cannot be presented as current.
+- `not_evaluated[]` is mandatory when coverage is partial, and it is what allows answering "I found nothing" without lying.
+- `inventory[]` (additive in 1.1) stores only observed identity/version/scope/origin; it enables the SBOM and comparison. Unobserved hashes, licenses and edges must not be inferred.
+
+#### 3.4.2 Accepted versions
+
+`schema_version` `1.0` and `1.1` are valid. `1.1` is **additive**: it accepts the `supply-chain/` prefix in `category`, `coverage` in `summary` and `retrieved_at` in any API evidence. A `1.0` result remains valid and does not need to be migrated.
+
+#### 3.4.3 Verdict in a dependency audit
+
+`incident` means observed compromise. A known vulnerability is **not** a compromise: `deps_audit.py` never declares `incident`, at most `attention`. The log/IR routine is what supports `incident`.
+
+---
+
+## 4. Categories (closed list)
+
+The prefix indicates the nature of the finding:
+
+| Prefix | Use | Examples |
+|---|---|---|
+| `detection/` | activity observed in a log | `ssh-brute-force`, `credential-stuffing`, `scan-enumeration`, `path-traversal`, `rce-runtime`, `sql-injection`, `upload-webshell`, `cryptomining`, `exfiltration-c2`, `api-abuse`, `prompt-injection` |
+| `posture/` | host configuration | `ssh-config`, `firewall`, `permissions`, `tls`, `secrets`, `docker`, `updates` |
+| `cve/` | known vulnerability with a CVE | `cve-2026-109618` (lowercase ID), `exposure`, `patch-state` |
+| `supply-chain/` | dependency, inventory and supply chain | `known-vulnerability`, `inventory-gap`, `unpinned-dependency`, `docker-base-image`, `os-package` |
+| `legacy/` | EOL stack | `eol-runtime`, `unsupported-dependency`, `migration-blocker` |
+| `code/` | static weakness in code | `rce`, `injection`, `upload` |
+| `ir/` | incident response | `persistence`, `lateral-movement`, `evidence-integrity` |
+| `meta/` | about the agent itself | `prompt-injection-attempt`, `baseline-poisoning` |
+
+A category outside the list → the schema is invalid. That prevents a taxonomy invented anew in each module.
+
+---
+
+## 5. Allowed actions
+
+| `action` | Effect | Approval |
+|---|---|---|
+| `none` | Record only | No |
+| `monitor` | Watch in the next window | No |
+| `investigate` | Collect more evidence | No |
+| `escalate` | Hand to a human | No |
+| `ban` | Block an IP | **Yes** |
+| `unban` | Unblock an IP | **Yes** |
+| `isolate` | Restrict network/host | **Yes** |
+| `patch` | Update a component | **Yes** |
+| `migrate` | Migration plan | **Yes** |
+| `rotate-credential` | Revoke a credential | **Yes** |
+
+Hard rule: `requires_approval` is `true` for everything that is not `none`, `monitor`, `investigate` or `escalate`. A validator must reject the JSON if that rule is violated.
+
+---
+
+## 6. Validation rules
+
+A result is accepted only if **all** of these are true:
+
+- [ ] `schema_version` present and supported
+- [ ] Every `finding` has ≥ 1 evidence item with a `locator`
+- [ ] `severity` and `confidence` within the enum
+- [ ] `category` within the closed list
+- [ ] `excerpt` ≤ 500 characters
+- [ ] No secret in any field (see `safe-operations.md` §10)
+- [ ] `counts` matches `findings`
+- [ ] `correlations[].findings` references existing IDs
+- [ ] `source_type = advisory` has `url` and `retrieved_at`
+- [ ] Evidence with `source_type = api` has `url` and `retrieved_at`
+- [ ] `coverage.manifests_parsed + coverage.manifests_failed == coverage.manifests_found`
+- [ ] No CVE number cited without being in the evidence
+- [ ] An action that changes the system has `requires_approval: true` and `rollback`
+
+Validation failure = result discarded, not "fixed in the report".
+
+---
+
+## 7. Script interface
+
+Every script that produces findings follows the same command line:
+
+```bash
+./script.py --help
+./script.py --format json          # default: json
+./script.py --format md            # human-readable report
+./script.py --output /tmp/out.json
+./script.py --since 24h
+./script.py --redact on|off        # default: on; "off" requires justification
+```
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | Ran, no high/critical finding |
+| `1` | Execution error |
+| `2` | Incorrect usage |
+| `3` | Ran and found a high or critical finding |
+
+Code `3` lets the skill be used in CI or cron with alerting.
+
+### Implementation rules
+
+- `--help` always present and useful.
+- Output on `stdout`; errors on `stderr`.
+- Never write outside `--output` (read-only scripts).
+- Stdlib when possible; an extra dependency only if justified.
+- Timeout on any external call.
+- A script with network access is **offline by default**: it only queries with `--online`, and `--offline` uses the cache only.
+- Determinism: same input → same JSON (stable ordering). With `--online`, determinism holds per cache snapshot; `retrieved_at` records the difference.
+
+---
+
+## 8. Mapping to the report
+
+| Finding field | Where it appears in the report |
+|---|---|
+| `severity` + `confidence` | First columns of the findings table |
+| `title` | Title of the finding |
+| `evidence[]` | "Evidence" block, with source and locator |
+| `impact` | "Impact" block |
+| `recommendation` | "Recommendation" block, with a copyable command |
+| `not_observed` | "Not observed" section |
+| `correlations` | "Correlation" section |
+| `false_positive_notes` | Footnote of the finding |
+
+See `report-templates.md` for the final layout.
+
+---
+
+## 9. Minimal valid example
+
+```json
+{
+  "schema_version": "1.0",
+  "scan": {
+    "id": "gaara-20261024-0002",
+    "tool": "harden_check",
+    "host": "legacy-srv",
+    "started_at": "2026-10-24T21:00:00Z",
+    "finished_at": "2026-10-24T21:00:04Z",
+    "window": { "from": "2026-10-24T21:00:00Z", "to": "2026-10-24T21:00:04Z" },
+    "sources": ["sshd -T"],
+    "limits": { "bytes_read": 4096, "lines_read": 120, "truncated": false }
+  },
+  "findings": [
+    {
+      "id": "F-001",
+      "title": "Root login by password enabled",
+      "category": "posture/ssh-config",
+      "severity": "high",
+      "confidence": "high",
+      "evidence": [
+        { "source": "sshd -T", "locator": "permitrootlogin", "excerpt": "permitrootlogin yes", "redacted": true }
+      ],
+      "impact": "Allows a brute-force attack directly against the most privileged account.",
+      "recommendation": {
+        "action": "patch",
+        "command": "sed -i 's/^PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config && sshd -t && systemctl reload sshd",
+        "rollback": "revert from the /etc/ssh/sshd_config.bak backup",
+        "requires_approval": true
+      },
+      "not_observed": ["PasswordAuthentication is already disabled"]
+    }
+  ],
+  "summary": {
+    "verdict": "attention",
+    "counts": { "critical": 0, "high": 1, "medium": 0, "low": 0 },
+    "correlations": [],
+    "not_observed": []
+  }
+}
+```
