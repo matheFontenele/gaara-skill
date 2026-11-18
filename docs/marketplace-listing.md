@@ -26,6 +26,30 @@ A defensive security copilot for Linux servers and web apps. Triage logs, assess
 
 ---
 
+## Description field (≤1000 characters)
+
+For the seller dashboard's **Description** box (BuySkills / MCP Market), which accepts markdown and caps at 1000 characters. 948 characters as written.
+
+```markdown
+**Gaara — defensive security that explains itself.**
+
+Turns logs, host configuration, PHP code and dependencies into a decision you can act on: plain language, evidence, sources and stated limits. For developers who run a server without a security team.
+
+- **Log triage** — brute force, credential stuffing, scanning, path traversal and API abuse.
+- **Host posture and drift** — SSH, firewall, kernel, TLS, Docker and open ports; coverage stated, not assumed.
+- **Dependencies** — CVE correlation via OSV/NVD, CISA KEV and EPSS, OWASP Top 10:2025.
+- **Legacy PHP** — dangerous patterns, secrets and PHP 5 to 8 migration blockers.
+- **Incident response** — read-only evidence collection, hashing and containment guidance.
+
+Every answer starts with *what this means for you* and ends with **one next safe step**. Read-only by default; the only write path is a Fail2ban workflow with dry-run, allowlist, TTL and audit.
+
+Linux only. Not a pentest tool.
+```
+
+If the field rejects the bullet list, use the same text with the five bullets joined into one paragraph separated by semicolons.
+
+---
+
 ## About
 
 Gaara is a defensive security copilot for Linux servers and web applications. It turns logs, dependency inventories, PHP code and host configuration into a decision you can act on — in plain language, with evidence, sources and declared limits.
