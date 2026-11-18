@@ -242,5 +242,92 @@ class IrTriageTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1)
 
 
+def run_lib(body: str) -> subprocess.CompletedProcess[str]:
+    """Loads the collector as a library and runs `body` with its functions."""
+    program = (
+        "set -uo pipefail\n"
+        f'IR_TRIAGE_LIB=1 source "{SCRIPT}"\n'
+        f"{body}\n"
+    )
+    return subprocess.run(
+        ["bash", "-c", program], capture_output=True, text=True, timeout=60, check=False
+    )
+
+
+class TestNetworkDirection(unittest.TestCase):
+    """Inbound traffic to the web server must not be reported as outbound C2.
+
+    A client connecting to the site produces the same `ss` shape as a beacon:
+    local address, peer address. The difference is that the local port is a
+    listening port, which is what `conn_direction` uses.
+    """
+
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="gaara-net-"))
+        self.addCleanup(lambda: subprocess.run(["rm", "-rf", str(self.tmp)], check=False))
+
+    def _findings(self, *lines: str, listen: str = "([443]=1 [22]=1)") -> list[tuple[str, str]]:
+        ss_out = self.tmp / "ss.txt"
+        ss_out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        body = (
+            f"LISTEN_PORTS={listen}\n"
+            f'cat "{ss_out}" | scan_established_connections\n'
+            "tr '\\037' '\\t' < \"$FINDINGS\" | cut -f3,4\n"
+        )
+        proc = run_lib(body)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        rows = []
+        for raw in proc.stdout.splitlines():
+            if not raw.strip():
+                continue
+            category, _, title = raw.partition("\t")
+            rows.append((category, title))
+        return rows
+
+    def test_direction_is_inferred_from_the_listening_port(self) -> None:
+        proc = run_lib(
+            'LISTEN_PORTS=([443]=1 [22]=1)\n'
+            'printf "%s/%s/%s" "$(conn_direction 172.16.0.5:443)" '
+            '"$(conn_direction 172.16.0.5:40222)" '
+            '"$(conn_direction "[::ffff:172.16.0.5]:443")"\n'
+        )
+        self.assertEqual(proc.stdout.strip(), "inbound/outbound/inbound", proc.stderr)
+
+    def test_inbound_connection_to_the_web_server_is_not_reported(self) -> None:
+        findings = self._findings(
+            'ESTAB 0 0 172.16.0.5:443 203.0.113.9:54321 users:(("nginx",pid=99,fd=4))'
+        )
+        self.assertEqual(findings, [])
+
+    def test_outbound_connection_from_the_web_account_is_reported(self) -> None:
+        findings = self._findings(
+            'ESTAB 0 0 172.16.0.5:40222 203.0.113.9:443 users:(("nginx",pid=99,fd=4))'
+        )
+        self.assertEqual(
+            findings,
+            [("detection/exfiltration-c2", "Outbound network from the web account")],
+        )
+
+    def test_inbound_client_with_ephemeral_port_3333_is_not_a_mining_pool(self) -> None:
+        findings = self._findings(
+            'ESTAB 0 0 172.16.0.5:443 203.0.113.9:3333 users:(("nginx",pid=99,fd=4))'
+        )
+        self.assertEqual(findings, [])
+
+    def test_outbound_connection_to_a_mining_port_is_reported(self) -> None:
+        findings = self._findings(
+            'ESTAB 0 0 172.16.0.5:40111 198.51.100.7:3333 users:(("bash",pid=7,fd=3))'
+        )
+        self.assertEqual(
+            findings, [("detection/exfiltration-c2", "Connection to a mining pool port")]
+        )
+
+    def test_private_destination_from_web_account_is_not_reported(self) -> None:
+        findings = self._findings(
+            'ESTAB 0 0 172.16.0.5:40222 10.0.0.12:5432 users:(("php-fpm8.2",pid=55,fd=9))'
+        )
+        self.assertEqual(findings, [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -370,17 +370,44 @@ scan_processes() {
 
 # --------------------------------------------------------------------- network
 
-scan_network() {
-    [ "$LIVE" = "1" ] || return
-    command -v ss >/dev/null 2>&1 || return
+# ------------------------------------------------------------ network helpers
 
-    local line peer proc dport rip comm pid
+declare -A LISTEN_PORTS=()
+
+load_listen_ports() {
+    LISTEN_PORTS=()
+    local addr port
+    while IFS= read -r addr; do
+        [ -n "$addr" ] || continue
+        port="${addr##*:}"
+        [ -n "$port" ] && LISTEN_PORTS["$port"]=1
+    done < <(timeout 10 ss -H -tln 2>/dev/null | awk '{print $4}' | sort -u | head -n 200)
+}
+
+conn_direction() {
+    # $1 = local address:port from `ss`. A connection whose local port is a
+    # listening port is inbound (a client talking to us); everything else is
+    # outbound. Without this, every visitor to the site looks like outbound C2.
+    local port="${1##*:}"
+    if [ -n "${LISTEN_PORTS[$port]:-}" ]; then
+        printf 'inbound'
+    else
+        printf 'outbound'
+    fi
+}
+
+scan_established_connections() {
+    # Reads `ss -H -tunp state established` lines from stdin.
+    local line local_addr peer rip dport proc comm pid direction
     while IFS= read -r line; do
         [ -n "$line" ] || continue
-        peer="$(echo "$line" | awk '{print $5}')"
+        local_addr="$(printf '%s\n' "$line" | awk '{print $4}')"
+        direction="$(conn_direction "$local_addr")"
+        [ "$direction" = "outbound" ] || continue
+        peer="$(printf '%s\n' "$line" | awk '{print $5}')"
         rip="${peer%:*}"; rip="${rip#[}"; rip="${rip%]}"
         dport="${peer##*:}"
-        proc="$(echo "$line" | sed -n 's/.*users:((\"\([^\"]*\)\",pid=\([0-9]*\).*/\1 \2/p')"
+        proc="$(printf '%s\n' "$line" | sed -n 's/.*users:((\"\([^\"]*\)\",pid=\([0-9]*\).*/\1 \2/p')"
         comm="${proc%% *}"; pid="${proc##* }"
         [ -n "$comm" ] || comm="unknown"
         case "$dport" in 3333|5555|7777|14444|45700)
@@ -399,7 +426,15 @@ scan_network() {
                         "without root, the process may not be attributed" "T1041" "command"
                 fi ;;
         esac
-    done < <(timeout 10 ss -H -tunp state established 2>/dev/null | head -n 400)
+    done
+}
+
+scan_network() {
+    [ "$LIVE" = "1" ] || return
+    command -v ss >/dev/null 2>&1 || return
+
+    load_listen_ports
+    timeout 10 ss -H -tunp state established 2>/dev/null | head -n 400 | scan_established_connections
 
     local listen
     listen="$(timeout 10 ss -H -tln 2>/dev/null | awk '$4 ~ /^(0\.0\.0\.0|\*|\[::\]):/ {print $4}' | sort -u | head -n 30)"
@@ -496,6 +531,12 @@ scan_docker() {
 }
 
 # ---------------------------------------------------------------- execution
+
+# Sourced by the tests as a library: definitions are available, but nothing is
+# collected and the host is never touched.
+if [ "${IR_TRIAGE_LIB:-0}" = "1" ]; then
+    return 0 2>/dev/null || exit 0
+fi
 
 scan_webshells
 scan_persistence

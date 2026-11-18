@@ -2,6 +2,17 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.0.1] — 2026-11-18
+
+### Fixed
+
+- **False C2 from inbound connections.** `ir_triage.sh` treated any established connection to a public address as outbound egress, so ordinary visitors connected to the web server were reported as `detection/exfiltration-c2` (critical). Direction is now inferred from the listening ports: a connection whose local port is listening is inbound and is not reported. Only connections initiated by the host count as egress.
+- **Mining port check.** The same correction applies to the mining-pool port list: a client arriving on an ephemeral port `3333` is no longer read as a connection to a pool.
+
+### Added
+
+- Library mode for tests (`IR_TRIAGE_LIB=1`) plus six tests covering connection direction, inbound/outbound egress and the mining-port regression.
+
 ## [3.0.0] — 2026-11-17
 
 ### Changed

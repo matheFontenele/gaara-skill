@@ -116,6 +116,8 @@ Exit codes: `0` no high/critical finding, `1` error, `2` usage, `3` high/critica
 | Integrity | deleted binary still running, empty/stalled authentication log | `ir/evidence-integrity` |
 | Exposure | privileged container, port published on `0.0.0.0` | `posture/docker`, `posture/firewall` |
 
+Network direction is inferred from the listening ports: a connection whose local port is listening is **inbound** (a client talking to the web server) and is not reported as egress. Only connections initiated by the host appear as `detection/exfiltration-c2`. Before this rule, every visitor to the site could be read as an outbound C2 channel.
+
 ### 6.3 How to read the verdict
 
 - `incident`: there is a critical signal. It is not for "monitoring"; it is for containing and investigating.
