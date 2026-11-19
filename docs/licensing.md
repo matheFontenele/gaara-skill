@@ -170,8 +170,12 @@ Before the first sale, all of these must be true:
 - [x] `scripts/package_build.py` builds the archive deterministically, ships a
       `MANIFEST.sha256` inside it, and refuses a dirty tree, a missing key or a
       secret-shaped file.
-- [ ] Seller key pair generated; the public key published in `assets/`, the
-      private key stored offline and backed up.
+- [x] Seller key pair generated; the public key is published as
+      `assets/license-public-key.txt` and every shipped archive verifies against
+      it.
+- [ ] The private key (`~/.gaara-license/private.txt` when generated on the
+      seller's machine) copied to an offline backup. Until this is done, losing
+      the machine invalidates every license issued from it.
 - [ ] Support channel monitored; refund requests answered within the stated
       window.
 - [ ] No customer data, hostname, IP or finding from a real assessment appears

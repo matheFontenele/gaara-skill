@@ -268,7 +268,7 @@ python3 scripts/package_build.py --output dist --allow-dirty --skip-key-check
 
 The version is read from `SKILL.md`. Entries are sorted, the mtime is fixed at the 1980 epoch, the owner is `root:root` and the gzip header carries no timestamp, so two builds of the same commit are byte-identical — which is what makes `license_sign.py issue --package` meaningful. `MANIFEST.sha256` inside the archive lists every shipped file in `sha256sum` format.
 
-What ships is an allowlist: `SKILL.md`, `LICENSE`, `README.md`, `CHANGELOG.md`, `references/`, `scripts/`, `assets/`. `tests/`, `docs/`, `TODO.local.md` and `assets/config.json` never do. The build refuses rather than skips when the checkout is dirty, when `assets/license-public-key.txt` is missing or unparseable, when a required file is absent, or when the include set contains something that looks like a secret (`buyer.json`, `*.pem`, `*.key`, `.env`, `license-private*`, `*.log`) or a symlink.
+What ships is an allowlist: `SKILL.md`, `LICENSE`, `README.md`, `CHANGELOG.md`, `references/`, `scripts/`, `assets/`. `assets/license-public-key.txt` is one of the shipped files: it is the only key a buyer needs, and the build refuses without it, so no package leaves without the means to verify its own license. `tests/`, `docs/`, `TODO.local.md` and `assets/config.json` never do. The build refuses rather than skips when the checkout is dirty, when `assets/license-public-key.txt` is missing or unparseable, when a required file is absent, or when the include set contains something that looks like a secret (`buyer.json`, `*.pem`, `*.key`, `.env`, `license-private*`, `*.log`) or a symlink.
 
 ---
 

@@ -141,7 +141,7 @@ Gaara does not install tools, edit `sshd_config`, flush jails, disable firewalls
 SKILL.md                  intent router, safety rules, output contract
 references/               17 focused modules loaded on demand
 scripts/                  16 analysis, reporting and licensing tools
-assets/                   configuration examples
+assets/                   configuration examples and the license public key
 docs/                     technical guide and marketplace material
 tests/                    345 tests, including golden outputs
 ```
