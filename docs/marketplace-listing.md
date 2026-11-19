@@ -9,10 +9,10 @@ Ready-to-paste material for the MCP Market seller dashboard. Keep the claims ali
 **Product name:** Gaara
 
 **Tagline (60 chars):**
-Defensive security that explains itself.
+Security answers for apps nobody audited.
 
 **Short description (160 chars):**
-A defensive security copilot for Linux servers and web apps. Triage logs, assess posture, audit dependencies and explain the next safe step — read-only by default.
+Checks the app you built — logins, leaked keys, database rules, raw HTML — and the server it runs on. Plain language, evidence, and what it did not check.
 
 **Category:** Developer Tools / Security
 
@@ -28,22 +28,22 @@ A defensive security copilot for Linux servers and web apps. Triage logs, assess
 
 ## Description field (≤1000 characters)
 
-For the seller dashboard's **Description** box (BuySkills / MCP Market), which accepts markdown and caps at 1000 characters. 948 characters as written.
+For the seller dashboard's **Description** box (BuySkills / MCP Market), which accepts markdown and caps at 1000 characters. 877 characters as written.
 
 ```markdown
-**Gaara — defensive security that explains itself.**
+**You shipped an app. Nobody checked it.**
 
-Turns logs, host configuration, PHP code and dependencies into a decision you can act on: plain language, evidence, sources and stated limits. For developers who run a server without a security team.
+Gaara reads the project you built and the server it runs on, then tells you what is exposed — in language you don't need a security team to understand. Every report opens with **what was not checked**, so "no findings" never reads as "you are safe".
 
-- **Log triage** — brute force, credential stuffing, scanning, path traversal and API abuse.
-- **Host posture and drift** — SSH, firewall, kernel, TLS, Docker and open ports; coverage stated, not assumed.
-- **Dependencies** — CVE correlation via OSV/NVD, CISA KEV and EPSS, OWASP Top 10:2025.
-- **Legacy PHP** — dangerous patterns, secrets and PHP 5 to 8 migration blockers.
-- **Incident response** — read-only evidence collection, hashing and containment guidance.
+For the app itself:
+- **Routes with no login** — a handler that changes data and never asks who is calling.
+- **Keys that ship to the browser** — committed credentials, `NEXT_PUBLIC_*` secrets.
+- **An open database** — Supabase tables with row level security off, or a policy that gives every row to anyone.
+- **Raw HTML** — `dangerouslySetInnerHTML` with no sanitizer in the path.
 
-Every answer starts with *what this means for you* and ends with **one next safe step**. Read-only by default; the only write path is a Fail2ban workflow with dry-run, allowlist, TTL and audit.
+For the server: log triage, SSH/firewall/TLS posture, dependency CVEs, legacy PHP.
 
-Linux only. Not a pentest tool.
+Read-only by default. Each finding carries the file, the line and the argument that would make it a false positive.
 ```
 
 If the field rejects the bullet list, use the same text with the five bullets joined into one paragraph separated by semicolons.
@@ -52,7 +52,7 @@ If the field rejects the bullet list, use the same text with the five bullets jo
 
 ## About
 
-Gaara is a defensive security copilot for Linux servers and web applications. It turns logs, dependency inventories, PHP code and host configuration into a decision you can act on — in plain language, with evidence, sources and declared limits.
+Gaara is a security check for people who shipped software without a security team: the developer who built an app with AI, the one person who also owns the server. It reads the project and the host, then turns routes, keys, database rules, logs, dependencies and configuration into a decision you can act on — in plain language, with evidence and declared limits.
 
 It is built for the person responsible for a site or server who does not work in security all day: the developer, the infrastructure generalist, the small-team lead. Every answer starts with **what this means for you**, then separates confirmed, possible and unverified, and ends with **one next safe step**.
 
@@ -62,6 +62,7 @@ Unlike a scanner that only lists CVEs, Gaara explains the problem, the condition
 
 ## Key features
 
+- **Application checks** — routes that change data with no login, credentials committed to the repository, `NEXT_PUBLIC_*` values that reach the browser, raw HTML with no sanitizer, and Supabase tables whose row level security is off or open to everyone.
 - **Log triage in plain language** — brute force, credential stuffing, scanning, path traversal and API abuse across `auth.log`, web access logs and PHP-FPM.
 - **Linux posture and drift** — SSH, firewall, kernel, permissions, TLS, Docker, listening ports and updates, with score coverage made explicit.
 - **Dependency intelligence** — inventory from Composer, npm, pip, Cargo and more; CVE correlation via OSV/NVD; CISA KEV and EPSS context; OWASP Top 10:2025 mapping.
@@ -77,30 +78,33 @@ Unlike a scanner that only lists CVEs, Gaara explains the problem, the condition
 
 ## Use cases
 
-1. **A suspicious server on a Friday night.** Triage the last 24 hours of auth and web logs, separate a bot scan from a real intrusion attempt, and get one containment step.
-2. **A PHP 5.6 application that cannot be migrated this quarter.** Understand what is exposed, what can be contained today and what migration actually requires.
-3. **A dependency alert from a customer or auditor.** Confirm whether the affected version is present, whether the vulnerable path is reachable and what the compatible fix is.
-4. **A quarterly server review.** Produce a posture report with priorities for today, this week and this month — plus what is already working.
-5. **An incident with no dedicated security team.** Preserve evidence, avoid destroying logs and know when to escalate.
-6. **Explaining risk to leadership.** Turn a technical finding into a short, accurate summary with effort, owner and next step.
+1. **An app you built with AI and cannot fully read.** Find what is exposed before a customer or a crawler does: open routes, leaked keys, an unprotected table.
+2. **A suspicious server on a Friday night.** Triage the last 24 hours of auth and web logs, separate a bot scan from a real intrusion attempt, and get one containment step.
+3. **A PHP 5.6 application that cannot be migrated this quarter.** Understand what is exposed, what can be contained today and what migration actually requires.
+4. **A dependency alert from a customer or auditor.** Confirm whether the affected version is present, whether the vulnerable path is reachable and what the compatible fix is.
+5. **A quarterly server review.** Produce a posture report with priorities for today, this week and this month — plus what is already working.
+6. **An incident with no dedicated security team.** Preserve evidence, avoid destroying logs and know when to escalate.
+7. **Explaining risk to leadership.** Turn a technical finding into a short, accurate summary with effort, owner and next step.
 
 ---
 
 ## Pricing
 
-Recommended launch structure:
+The editions and the reasoning are in [`licensing.md`](licensing.md). Summary:
 
-| Offer | Price | Notes |
-|---|---|---|
-| Launch price | **US$ 29** | First 100 buyers; lifetime access to 3.x updates |
-| Standard | **US$ 49** | After launch |
-| Team / agency | **US$ 149** | Up to 10 seats and use in client work |
+| Offer | Price | Seats | Update window |
+|---|---|---|---|
+| **Developer** | **US$ 39** one-time | 1 | 12 months |
+| **Practice** | **US$ 499** | up to 5 | 12 months |
+| **Practice** (larger) | **US$ 999** | up to 15 | 12 months |
 
-Rationale: comparable paid agent skills sit between US$ 19 and US$ 79. Gaara includes 16 reference modules, 8 scripts and a 193-test suite, so it should not be priced as a single prompt. Start at US$ 29 to earn reviews, then move to US$ 49.
+Both editions include the full skill — every reference module, script and the
+test suite. The difference is seats and support, not capability. Do not promise
+a discount, a release schedule or a feature date that is not already true.
 
-Do not promise a discount you cannot honor. MCP Market handles checkout and payouts through Stripe Connect.
-
----
+Checkout, taxes and refunds are handled by a merchant of record (Paddle).
+Marketplace checkout applies if the listing is sold there instead; the prices
+above are the same either way.
 
 ## FAQ (for the listing)
 
@@ -157,7 +161,7 @@ Avoid screenshots with real IPs, hostnames, tokens or customer data. Use documen
 - [ ] Skill imported and a version published from the repository.
 - [ ] Purchase flow tested end to end on a clean machine: checkout → download → install → new session.
 - [ ] Smoke test in at least two agents (Claude Code/Codex/OpenCode).
-- [ ] Version `v3.1.0` published in the listing and the tag pushed.
+- [ ] Version `v3.2.0` published in the listing and the tag pushed.
 - [ ] Seller account and Stripe Connect verified.
 - [ ] Price, license and refund policy set.
 - [ ] About, features, use cases and FAQ pasted from this deck.

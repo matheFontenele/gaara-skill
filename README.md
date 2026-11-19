@@ -4,7 +4,7 @@
 
 Most security tools hand you a wall of CVEs and a risk score. Gaara explains **what the problem is, how it could happen, what the impact is, and what to do first** — while keeping a strict read-only default and an explicit approval gate for any change.
 
-> **Version 3.1.0 — English edition.** Commercial license. Works with Claude Code, Codex, Cursor, OpenCode, Gemini CLI and any agent that supports `SKILL.md`.
+> **Version 3.2.0 — English edition.** Commercial license. Works with Claude Code, Codex, Cursor, OpenCode, Gemini CLI and any agent that supports `SKILL.md`.
 
 ---
 
@@ -206,6 +206,6 @@ The language you write in. English is the default; Portuguese is fully supported
 
 ## License
 
-Commercial license. You may use Gaara in your own organization and in client work, but you may not redistribute, resell or publish the skill files. See [`LICENSE`](LICENSE) for the full terms.
+Commercial license, sold per seat. You may use Gaara in your own organization and in client work, but you may not redistribute, resell or publish the skill files. The full terms are in [`LICENSE`](LICENSE); the editions, seats and update window are in [`docs/licensing.md`](docs/licensing.md).
 
 Third-party names and trademarks belong to their respective owners.

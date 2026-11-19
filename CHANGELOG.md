@@ -2,6 +2,27 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.2.0] — 2026-11-19
+
+### Added
+
+- **Application-layer scanners.** `scripts/app_surface.py` reads a Next.js App Router project and reports a mutating route with no visible auth check, open CORS, missing security headers, `dangerouslySetInnerHTML` with no sanitizer in the path, and `NEXT_PUBLIC_*` names that should not reach the browser. `scripts/data_exposure.py` reads a Supabase project and reports a table created without row level security, an explicit `disable`, a policy granted to `anon`/`public` whose condition is literally true, and a `service_role` reference inside a `use client` file.
+- **Refusal to guess.** Neither script runs when its stack is not recognized. Without Next.js or Supabase, it performs no check, returns verdict `stable` and puts "no check was performed" as the first declared gap, instead of reporting missing configuration that would be normal elsewhere.
+- **Developer audience.** `assessment_report.py --audience developer` and `references/plain-language.md` define a report for someone who cannot audit the scanner: the gaps come before the findings, vocabulary is defined on first use, and a zero-finding run never reads as "your app is secure".
+- **Closed category taxonomy.** Every finding category comes from a fixed list, enforced by `validate_report.py`, so a scanner or an agent cannot invent a new category to describe something it did not observe.
+- **Twin corpus.** `tests/corpus/next-app-vulnerable` and `next-app-clean` are the same Next.js + Supabase app in two states, scanned by all four application-layer tools, with an aggregated developer report. `tests/corpus/README.md` explains the pair.
+
+### Changed
+
+- `secrets_scan.py` matches credentials in tracked files and skips what git would not publish; public-by-design values (Supabase `anon`, Firebase web keys, `NEXT_PUBLIC_*`) are ignored and the count of ignored keys is declared.
+- The developer report prints a fix command as a fenced block instead of an escaped one-liner: a command the reader cannot copy is not a fix.
+- `SKILL.md` gains a profile table (`app`, `host`, `php`) stating which scripts run and which are declared `not_evaluated` for each.
+
+### Fixed
+
+- `secrets_scan.py` cited a finding by file name alone, so two files with the same name were indistinguishable. `source` and `locations` now carry the full relative path.
+- The aggregated report counted the same underlying issue once per scanner that saw it; this is documented as a known limitation while the remaining duplicates are deduplicated.
+
 ## [3.1.0] — 2026-11-19
 
 ### Added
