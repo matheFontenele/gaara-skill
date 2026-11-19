@@ -63,6 +63,7 @@ Identify the profile before choosing a script. What does not apply is declared i
 | "PHP 5", "legacy system", "EOL", "no patch", "how do I compensate" | `references/legacy-stacks.md` |
 | "audit the PHP code", "is there eval/SQL injection in the code?", "what breaks on PHP 8?", "removed function" | `references/legacy-stacks.md` §5 + `scripts/php_audit.py` |
 | "does my project have any vulnerabilities?", "are there CVEs in the dependencies?", "how do we score on OWASP?", "where do I start?" | `references/appsec-assessment.md` + `scripts/deps_audit.py` |
+| "is my app safe?", "I built this with AI", "I don't know security — what should I fix first?" | `references/plain-language.md` + `scripts/assessment_report.py --audience developer` (+ the scanner route) |
 | "are there keys or passwords committed?", "I built this with AI — is anything exposed?", "check the repo for secrets" | `scripts/secrets_scan.py` (+ `references/appsec-assessment.md` §6 when exposure matters) |
 | "where does this CVE come from?", "which source should I check?", "NVD, OSV, KEV, EPSS" | `references/vuln-sources.md` |
 | "generate an SBOM", "export SARIF", "what changed since the last assessment?" | `references/appsec-assessment.md` §12 + `scripts/deps_audit.py` |
@@ -88,6 +89,7 @@ Identify the profile before choosing a script. What does not apply is declared i
 | Vulnerability **and** internet exposure | `appsec-assessment.md` §6 + `severity-matrix.md` |
 | Dependency vulnerability **and** possible exploitation | `appsec-assessment.md` + `detection-playbook.md` |
 | Audit with many findings **and** a non-specialist audience | `security-communication.md` §7 + the assessment reference |
+| Web app repository **and** a reader who cannot audit the output | `plain-language.md` + `assessment_report.py --audience developer`; the gaps section comes before the findings |
 
 A question about an EOL runtime in October 2026 **is** a question about PHP2Shell. Do not answer with generic hardening only.
 
@@ -107,7 +109,7 @@ A question about an EOL runtime in October 2026 **is** a question about PHP2Shel
 | `scripts/harden_check.py` | Linux posture: SSH, firewall, kernel, permissions, TLS, Docker, ports, updates and drift vs. baseline | No |
 | `scripts/deps_audit.py` | inventory/CVE, CycloneDX/SPDX SBOM, SARIF 2.1.0 and JSON comparison; network only with `--online` | No |
 | `scripts/secrets_scan.py` | committed credentials in the working tree: AWS, Stripe, GitHub, Slack, OpenAI, npm, Google, private keys, connection strings and Supabase `service_role`; never prints the value | No |
-| `scripts/assessment_report.py` | summarizes saved JSON reports as Markdown or JSON; runs no analysis and uses no network | No |
+| `scripts/assessment_report.py` | summarizes saved JSON reports as Markdown or JSON; runs no analysis and uses no network; `--audience developer` puts the gaps before the findings | No |
 | `scripts/validate_report.py` | checks a JSON report before delivery: origin, evidence locator, taxonomy, CVE citation, counts | No |
 | `scripts/f2b_guard.py` | check/ban/unban/sweep in an existing jail, with allowlist, TTL, approval and auditing | **Yes** — only with `--execute` and `--approved-by` |
 | `scripts/save_log_report.py` | saves a Markdown log summary, only after confirmation (`--confirmed`) | **Yes** — private file |
@@ -161,7 +163,7 @@ A positive answer to "want help applying it?" authorizes only preparing the prop
 
 ## 8. Output format
 
-Direct Markdown: start with **Summary for you** (2–4 lines), translate acronyms/impact, highlight up to 3 priorities and preserve counts/details. For a non-specialist audience, explain in plain terms first; then separate confirmed, possible and unverified. Define technical terms on first mention, without stacking them. External facts require a direct link and date; an ID without a verifiable URL becomes "unverified". In an audit with many findings, deliver a horizon plan (today / this week / this month), detail at most 3 and summarize the rest in a table. A recommendation that removes a protection requires the side effect and rollback. End with **Next safe step** (one action, its goal and whether it is read-only, network or a change). Do not say "leaked", "breached", "exploitable", "stable" or "secure" without scope and evidence. For patterns and examples, see `references/security-communication.md`.
+Direct Markdown: start with **Summary for you** (2–4 lines), translate acronyms/impact, highlight up to 3 priorities and preserve counts/details. For a non-specialist audience, explain in plain terms first; then separate confirmed, possible and unverified. When the reader cannot audit the output, follow `plain-language.md`: the "what I did not check" section comes before the first finding. Define technical terms on first mention, without stacking them. External facts require a direct link and date; an ID without a verifiable URL becomes "unverified". In an audit with many findings, deliver a horizon plan (today / this week / this month), detail at most 3 and summarize the rest in a table. A recommendation that removes a protection requires the side effect and rollback. End with **Next safe step** (one action, its goal and whether it is read-only, network or a change). Do not say "leaked", "breached", "exploitable", "stable" or "secure" without scope and evidence. For patterns and examples, see `references/security-communication.md`.
 
 ## 9. Posture
 

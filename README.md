@@ -135,11 +135,11 @@ Gaara does not install tools, edit `sshd_config`, flush jails, disable firewalls
 
 ```text
 SKILL.md                  intent router, safety rules, output contract
-references/               16 focused modules loaded on demand
+references/               17 focused modules loaded on demand
 scripts/                  10 analysis and reporting tools
 assets/                   configuration examples
 docs/                     technical guide and marketplace material
-tests/                    248 tests, including golden outputs
+tests/                    253 tests, including golden outputs
 ```
 
 **Scripts**
@@ -151,7 +151,7 @@ tests/                    248 tests, including golden outputs
 | `php_audit.py` | Static PHP audit, including 5→8 migration blockers |
 | `deps_audit.py` | Dependency CVE inventory, SBOM and SARIF |
 | `secrets_scan.py` | Committed credentials, reported without ever printing the value |
-| `assessment_report.py` | Consolidates saved JSON reports |
+| `assessment_report.py` | Consolidates saved JSON reports; `--audience developer` puts the gaps first |
 | `validate_report.py` | Refuses a report whose claims have no evidence |
 | `ir_triage.sh` | Read-only incident IoC collection |
 | `f2b_guard.py` | Guarded Fail2ban check/ban/unban/sweep |

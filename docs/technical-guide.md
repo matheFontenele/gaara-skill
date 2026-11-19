@@ -426,7 +426,7 @@ docker build -f tests/sandbox/Dockerfile -t gaara-sandbox .
 docker run --rm --network none gaara-sandbox
 ```
 
-The suite has **248 tests** covering log triage/redaction, incident response, PHP auditing, dependencies, committed secrets, Fail2ban, hardening, assessment reports, report validation and saved reports. The sandbox uses `python:3.12-slim`, with no real Fail2ban and no access to the host.
+The suite has **253 tests** covering log triage/redaction, incident response, PHP auditing, dependencies, committed secrets, developer-audience rendering, Fail2ban, hardening, assessment reports, report validation and saved reports. The sandbox uses `python:3.12-slim`, with no real Fail2ban and no access to the host.
 
 Hermes smoke test, after installation:
 
@@ -490,6 +490,7 @@ Main references:
 - `references/emergency-cve.md` — emergency CVE;
 - `references/appsec-assessment.md` — project vulnerabilities and OWASP Top 10:2025 mapping;
 - `references/security-communication.md` — plain explanations, fact vs. hypothesis and non-specialist recommendations;
+- `references/plain-language.md` — report contract for readers who cannot audit the output (gaps first, no safety claim);
 - `references/vulnerability-standard.md` — four-block standard for explaining vulnerabilities;
 - `references/vuln-sources.md` — OSV, NVD, KEV, EPSS: endpoints, cache and citation;
 - `references/incident-response.md` — incident response;

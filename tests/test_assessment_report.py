@@ -203,5 +203,66 @@ class ProvenanceTests(unittest.TestCase):
         self.assertIn("do not declare the origin", result["summary"]["headline"])
 
 
+class DeveloperAudienceTests(unittest.TestCase):
+    """The reader cannot audit the output, so the order and the gaps carry the weight."""
+
+    def build(self, *reports: tuple[str, dict], audience: str = "developer") -> dict:
+        return ar.build_assessment(list(reports), audience=audience)
+
+    def test_gaps_come_before_the_first_finding(self) -> None:
+        payload = report("secrets_scan", "code/secret-committed", title="Committed AWS key",
+                         summary={"not_observed": [], "coverage": {
+                             "files_scanned": 40,
+                             "not_evaluated": ["git history was not scanned"]}})
+        text = ar.render_developer_markdown(self.build(("repo", payload)))
+        gap = text.index("## What I did not check")
+        finding = text.index("## Fix today")
+        self.assertLess(gap, finding)
+        self.assertIn("git history was not scanned", text)
+
+    def test_zero_findings_still_declares_the_gap_and_never_claims_safety(self) -> None:
+        payload = report("secrets_scan", "code/secret-committed", severity="low",
+                         summary={"not_observed": [], "coverage": {
+                             "files_scanned": 12,
+                             "not_evaluated": ["git history was not scanned"]}})
+        payload["findings"] = []
+        text = ar.render_developer_markdown(self.build(("repo", payload)))
+        self.assertIn("## What I did not check", text)
+        self.assertIn("not the same as safe", text)
+        for claim in ("is secure", "no vulnerabilities", "all clear", "you can ship"):
+            self.assertNotIn(claim, text.lower())
+
+    def test_action_sentence_replaces_analyst_jargon(self) -> None:
+        payload = report("secrets_scan", "code/secret-committed", title="Committed Stripe key")
+        payload["findings"][0]["recommendation"] = {
+            "action": "rotate-credential", "requires_approval": True,
+        }
+        payload["findings"][0]["impact"] = "Anyone with the repository can charge this account."
+        text = ar.render_developer_markdown(self.build(("repo", payload)))
+        self.assertIn("Revoke this credential at the provider", text)
+        self.assertIn("What happens if you ignore it", text)
+        self.assertNotIn("classifies this finding as high/critical", text)
+
+    def test_audience_is_recorded_and_json_is_audience_neutral(self) -> None:
+        payload = report("secrets_scan", "code/secret-committed", title="Committed key")
+        developer = self.build(("repo", payload), audience="developer")
+        analyst = ar.build_assessment([("repo", payload)])
+        self.assertEqual(developer["audience"], "developer")
+        self.assertEqual(analyst["audience"], "analyst")
+        self.assertEqual(developer["summary"], analyst["summary"])
+
+    def test_inferred_findings_are_named_but_stay_out_of_the_counts(self) -> None:
+        payload = report("secrets_scan", "code/secret-committed", title="Committed key")
+        payload["findings"].append({
+            "id": "F-002", "category": "code/injection", "severity": "critical",
+            "confidence": "low", "title": "Suspected SQL injection", "origin": "inferred",
+            "evidence": [], "recommendation": {"action": "investigate"},
+        })
+        result = self.build(("repo", payload))
+        self.assertEqual(result["summary"]["severity_counts"]["critical"], 0)
+        text = ar.render_developer_markdown(result)
+        self.assertIn("agent's reasoning", text)
+
+
 if __name__ == "__main__":
     unittest.main()

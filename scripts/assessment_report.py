@@ -206,7 +206,9 @@ def _safe_coverage(coverage: dict[str, Any]) -> dict[str, Any]:
     allowed = {
         "dependencies", "dependencies_unpinned", "manifests_found",
         "manifests_parsed", "manifests_failed", "queried", "with_advisory",
-        "docker_images",
+        "docker_images", "files_scanned", "files_skipped", "tracked_only",
+        "git_history_scanned", "public_keys_ignored", "include_tests",
+        "include_examples",
     }
     return {
         key: value for key, value in coverage.items()
@@ -214,7 +216,8 @@ def _safe_coverage(coverage: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def build_assessment(reports: list[tuple[str, dict[str, Any]]]) -> dict[str, Any]:
+def build_assessment(reports: list[tuple[str, dict[str, Any]]],
+                     *, audience: str = "analyst") -> dict[str, Any]:
     grouped: dict[tuple[str, ...], dict[str, Any]] = {}
     report_summaries: list[dict[str, Any]] = []
     not_evaluated: list[str] = []
@@ -237,6 +240,7 @@ def build_assessment(reports: list[tuple[str, dict[str, Any]]]) -> dict[str, Any
         report_summaries.append({
             "label": label,
             "tool": plain(scan.get("tool", "unidentified tool"), 80),
+            "project": plain(scan.get("project") or scan.get("host") or "", 120),
             "finished_at": plain(scan.get("finished_at", ""), 40),
             "schema_version": plain(schema_version or "undeclared", 16),
             "provenance_declared": schema_version == "1.2",
@@ -292,6 +296,9 @@ def build_assessment(reports: list[tuple[str, dict[str, Any]]]) -> dict[str, Any
                     "priority": action,
                     "priority_explanation": explanation,
                     "plain_explanation": _plain_finding(finding),
+                    "impact": plain(finding.get("impact", ""), 400),
+                    "action": str((finding.get("recommendation") or {}).get("action", "")),
+                    "command": plain((finding.get("recommendation") or {}).get("command", ""), 300),
                     "evidence": _evidence_refs(finding),
                     "sources": [label],
                     "occurrences": 1,
@@ -350,6 +357,7 @@ def build_assessment(reports: list[tuple[str, dict[str, Any]]]) -> dict[str, Any
 
     return {
         "assessment_version": VERSION,
+        "audience": audience,
         "summary": {
             "headline": headline,
             "reports_received": len(reports),
@@ -379,6 +387,156 @@ def build_assessment(reports: list[tuple[str, dict[str, Any]]]) -> dict[str, Any
             "Items marked as written by the agent are reasoning, not observation: they carry no scanner evidence and are excluded from the severity counts.",
         ],
     }
+
+
+def _developer_project(assessment: dict[str, Any]) -> str:
+    for report in assessment["reports"]:
+        if report.get("project"):
+            return str(report["project"])
+    return "your project"
+
+
+def _developer_headline(assessment: dict[str, Any]) -> str:
+    summary = assessment["summary"]
+    counts = summary["severity_counts"]
+    urgent = counts["critical"] + counts["high"]
+    total = summary["unique_findings"]
+    if urgent:
+        return (f"{total} thing(s) to look at, {urgent} of them urgent. "
+                "Urgent here means someone could use it without much effort — "
+                "it does not mean it has already happened.")
+    if total:
+        return (f"{total} thing(s) to fix when you can. Nothing in this list is urgent, "
+                "but an easy fix now is cheaper than an incident later.")
+    return ("Nothing was found in what was checked. That is not the same as safe: "
+            "the list below says what was not checked.")
+
+
+def _developer_tool_detail(report: dict[str, Any]) -> str:
+    coverage = report["coverage"] or {}
+    tool = report["tool"]
+    parts: list[str] = []
+    if tool == "secrets_scan":
+        if coverage.get("files_scanned") is not None:
+            parts.append(f"{coverage['files_scanned']} files checked for committed credentials")
+    elif tool == "deps_audit":
+        if coverage.get("dependencies"):
+            parts.append(f"{coverage['dependencies']} dependencies")
+        if coverage.get("manifests_found") is not None:
+            parts.append(f"{coverage.get('manifests_parsed', 0)}/"
+                         f"{coverage['manifests_found']} dependency files")
+        if coverage.get("queried") is not None:
+            parts.append(f"{coverage['queried']} package(s) checked against public "
+                         "vulnerability lists")
+    elif tool == "php_audit":
+        limits = report.get("scan_limits") or {}
+        if limits.get("php_files") is not None:
+            parts.append(f"{limits['php_files']} PHP files")
+    elif tool == "harden_check":
+        if isinstance(report.get("score"), (int, float)):
+            parts.append(f"host configuration, score {report['score']} out of 100")
+    elif tool == "log_triage":
+        parts.append("authentication and web logs, for signs of attack")
+    if not parts and coverage.get("files_scanned") is not None:
+        parts.append(f"{coverage['files_scanned']} files")
+    return ", ".join(parts) or "no coverage declared"
+
+
+def _developer_action(item: dict[str, Any]) -> str:
+    action = item.get("action", "")
+    command = item.get("command", "")
+    text = {
+        "rotate-credential": "Revoke this credential at the provider and issue a new one. "
+                             "Deleting the line is not enough: the old credential keeps working.",
+        "patch": "Apply the fix, then confirm it is deployed. Keep a way to roll back.",
+        "migrate": "Move to a supported version or component; this one will not be patched.",
+        "isolate": "Contain the affected part first, then look for evidence of use.",
+        "investigate": "Confirm it is real before changing anything; the evidence is in the file shown.",
+        "monitor": "Keep it on the list and watch for changes; no change is needed now.",
+        "none": "Nothing to execute. It stays on the list as context.",
+    }.get(action, "Decide with someone who knows this part of the app; do not change it blindly.")
+    if command:
+        text += f" Suggested command (run only after your approval): `{command}`"
+    return text
+
+
+def _developer_checked(assessment: dict[str, Any]) -> list[str]:
+    return [
+        f"- `{report['tool']}` — {_developer_tool_detail(report)}"
+        f" ({report['finished_at'] or 'no date'})"
+        for report in assessment["reports"]
+    ]
+
+
+def render_developer_markdown(assessment: dict[str, Any]) -> str:
+    """Report for someone who cannot audit the scanner: gaps come first, jargon last."""
+    summary = assessment["summary"]
+    findings = assessment["findings"]
+    project = _developer_project(assessment)
+
+    lines = [
+        f"# Security check — {project}",
+        "",
+         _developer_headline(assessment),
+        "",
+        "## What I checked",
+        "",
+    ]
+    lines += _developer_checked(assessment) or ["- No scanner report was provided."]
+
+    lines += ["", "## What I did not check", "",
+              "Read this before the findings. Everything below can be true while one of "
+              "these gaps hides the actual problem.", ""]
+    if assessment["not_evaluated"]:
+        lines += [f"- {md(note, 240)}" for note in assessment["not_evaluated"][:12]]
+    else:
+        lines.append("- The reports did not declare their gaps, so this list is incomplete by definition.")
+    if assessment["not_observed"]:
+        lines += ["", "Also, the data analyzed did not show:", ""]
+        lines += [f"- {md(note, 240)}" for note in assessment["not_observed"][:8]]
+    if assessment["inferred_findings"]:
+        lines += ["", f"- {len(assessment['inferred_findings'])} item(s) came from the agent's reasoning, "
+                      "not from a scanner, and were left out of the counts."]
+
+    urgent = [item for item in findings if item["severity"] in {"critical", "high"}][:3]
+    lines += ["", "## Fix today", ""]
+    if not urgent:
+        lines += ["Nothing in what was checked is urgent.", ""]
+    for index, finding in enumerate(urgent, 1):
+        lines += [
+            f"### {index}. {SEVERITY_LABEL[finding['severity']]} — {md(finding['title'], 200)}",
+            "",
+        ]
+        if finding["evidence"]:
+            lines.append("**Where:** " + ", ".join(f"`{md(x, 160)}`" for x in finding["evidence"]))
+        consequence = finding["impact"] or finding["plain_explanation"]
+        lines += [
+            f"**What happens if you ignore it:** {md(consequence, 400)}",
+            f"**What to do:** {md(_developer_action(finding), 400)}",
+            "",
+        ]
+
+    rest = findings[len(urgent):]
+    if rest:
+        lines += ["## Everything else", "",
+                  "| Severity | What | Where | Confidence |",
+                  "|---|---|---|---|"]
+        for finding in rest:
+            where = ", ".join(finding["evidence"]) or "no structured reference"
+            lines.append(
+                f"| {SEVERITY_LABEL[finding['severity']]} | {md(finding['title'], 160)} | "
+                f"{md(where, 160)} | {md(finding['confidence'], 20)} |")
+        lines.append("")
+
+    next_step = (md(_developer_action(findings[0]), 400) if findings
+                 else "Decide what to check next; the gaps above are the map.")
+    lines += ["## Next step", "", next_step, "",
+              "Every item that changes your app needs your explicit approval first: "
+              "nothing above was executed.",
+              "",
+              "> No report says an app is safe. This one says what was checked, "
+              "what was not, and what to do next.", ""]
+    return "\n".join(lines)
 
 
 def render_markdown(assessment: dict[str, Any]) -> str:
@@ -504,6 +662,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--input", action="append", required=True, metavar="[LABEL=]FILE.json",
                         help="existing JSON report; repeat to combine analyses")
     parser.add_argument("--format", choices=("md", "json"), default="md")
+    parser.add_argument("--audience", choices=("analyst", "developer"), default="analyst",
+                        help="developer puts the gaps before the findings and drops the jargon")
     parser.add_argument("--output", help="output file; default: stdout")
     return parser.parse_args(argv)
 
@@ -515,9 +675,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         labels = [label.lower() for label, _ in reports]
         if len(set(labels)) != len(labels):
             raise ValueError("--input labels must be unique")
-        assessment = build_assessment(reports)
-        output = (render_markdown(assessment) if args.format == "md"
-                  else json.dumps(assessment, ensure_ascii=False, indent=2))
+        assessment = build_assessment(reports, audience=args.audience)
+        if args.format == "md":
+            output = (render_developer_markdown(assessment) if args.audience == "developer"
+                      else render_markdown(assessment))
+        else:
+            output = json.dumps(assessment, ensure_ascii=False, indent=2)
         if args.output:
             Path(args.output).write_text(output + "\n", encoding="utf-8")
         else:
