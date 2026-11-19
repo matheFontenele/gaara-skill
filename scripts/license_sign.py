@@ -16,7 +16,7 @@ Usage:
     python3 license_sign.py keygen --private ~/gaara-license/private.txt
     python3 license_sign.py keygen --private ~/gaara/private.txt --public assets/license-public-key.txt
     python3 license_sign.py issue --private ~/gaara/private.txt \\
-        --payload order.json --out buyer.json --package gaara-3.2.5.tar.gz
+        --payload order.json --out buyer.json --package gaara-3.3.0.tar.gz
 
 The payload is a JSON object with the fields `license_check.py` requires:
 format, product, edition, seats, buyer, issued_at, updates_until, license_id.

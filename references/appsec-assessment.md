@@ -77,7 +77,7 @@ If the user already said this, do not ask again.
 python3 scripts/deps_audit.py /path/to/project --format md
 ```
 
-Reads `composer.lock`, `composer.json`, `package.json`, `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml`, `requirements.txt`, `poetry.lock`, `Pipfile.lock`, `go.sum`, `Cargo.lock`, `Gemfile.lock`, `pom.xml`, `gradle.lockfile`, `packages.lock.json`, `Dockerfile` and, with `--os-packages`, `dpkg`/`rpm`.
+Reads `composer.lock`, `composer.json`, `package.json`, `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml`, `requirements.txt`, `poetry.lock`, `Pipfile.lock`, `go.mod` (the build list), `go.sum` (only when no `go.mod` sits beside it), `Cargo.lock`, `Gemfile.lock`, `pom.xml`, `gradle.lockfile`, `packages.lock.json`, `Dockerfile` and, with `--os-packages`, `dpkg`/`rpm`.
 
 What matters at this stage is not only the list: it is the **gap**.
 
@@ -86,6 +86,7 @@ What matters at this stage is not only the list: it is the **gap**.
 - A `composer.json` or `package.json` without a sibling lockfile still inventories its declared ranges, but a range is not an installed version: nothing is queried for it, and the coverage says so per directory (`no lockfile next to package.json: N declared ranges…`). `dependencies: 0` with declared ranges present means "not resolved", never "nothing there".
 - A manifest this version has no parser for (`pyproject.toml`, `Gemfile`, `build.gradle(.kts)`, `setup.py`, `*.csproj`) is named in `not_evaluated` with a count. It is not a read manifest, so it neither counts in `manifests_found` nor produces an `inventory-gap` finding on its own.
 - When the sibling lockfile exists, the ranges in `composer.json` or `package.json` are constraints, not unpinned dependencies; only the package the lock does not cover counts as a gap.
+- `go.sum` records every version ever downloaded, not the build list. It is read only when no `go.mod` sits beside it, and the report then states that versions no longer in the build were inventoried too. With a `go.mod`, the module graph there is what gets queried; a module replaced by a local path (`=> ./local`) is skipped and named in `not_evaluated`, because its code is not identifiable from the manifest.
 - No manifest at all → inventory does not exist, and the correct answer becomes "not assessed".
 
 ### 4.3 Correlate (network, on demand)
@@ -105,7 +106,13 @@ Decision order, not execution order:
 
 **OSV integration detail:** `POST /v1/querybatch` returns only `id` and `modified` for each advisory; to obtain aliases, severity, affected range and fixed versions, `deps_audit.py` also queries `GET /v1/vulns/{id}` and stores the response in the local cache. If that second step fails, the details must appear as **not assessed**, never treated as if they came complete from the batch response. The query sends package names and versions, not `.env` files or project content.
 
+**One risk, one finding:** the same vulnerability is published more than once — a GitHub advisory and a PYSEC record for one CVE, for example. Records that share a CVE are merged into a single finding that keeps the highest CVSS, the highest fixed version and every advisory id (`observations.advisory_ids`), so a count is a count of risks, not of publication formats. Two records that share neither a CVE nor an id are genuinely different advisories and stay apart.
+
+**Counts and the short list:** the finding list is capped (200 by default), the severity counts are not. `summary.counts` covers every finding the run produced, and `summary.listing` states `total`, `shown` and whether the list was truncated. Never present the number of rows in the report as the number of findings, and never present the critical count as if every one of them were in the list you can see. Raising the cap (`--max-findings`) is a report-size decision, not a different scan.
+
 When recommending a fixed version, compare the installed version with the limits of the **same release line** in the OSV record. An advisory may list fixes across several branches (for example, `1.x`, `3.x` and `5.x`); do not recommend a fix from a different branch, because that may imply a downgrade or an incompatibility. If the comparator does not understand the version scheme, leave the target unspecified and ask for human confirmation at the vendor source.
+
+When the advisory states **no fixed version**, the finding asks for investigation and carries no install command. A placeholder such as `<fixed version>` in a copy-paste command only breaks the build and teaches the buyer to distrust the report.
 
 If the only available fix is in a **different major version** (for example, `11.x` installed, fixed only in `12.x`), do not present the command as a drop-in update. Treat it as a planned upgrade: incompatible changes, dependencies, tests and rollback must be assessed first.
 

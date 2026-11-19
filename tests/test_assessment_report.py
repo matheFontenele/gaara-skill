@@ -302,6 +302,23 @@ class DeveloperAudienceTests(unittest.TestCase):
         text = ar.render_developer_markdown(result)
         self.assertIn("agent's reasoning", text)
 
+    def test_truncated_dependency_list_is_declared_in_the_developer_report(self) -> None:
+        payload = report(
+            "deps_audit", "cve/CVE-2026-12345", title="CVE-2026-12345 in lib-x 1.0",
+            observations={"package": "lib-x", "installed": "1.0", "aliases": ["CVE-2026-12345"]},
+            summary={"not_observed": [], "coverage": {"dependencies": 1710},
+                     "listing": {"total": 324, "shown": 1, "truncated": True}},
+        )
+        result = self.build(("deps", payload))
+        self.assertEqual(result["summary"]["listing"],
+                         {"total": 324, "shown": 1, "truncated": True})
+        text = ar.render_developer_markdown(result)
+        self.assertIn("shows the 1 most severe of 324 finding(s)", text)
+        self.assertIn("showing 1 of 324 findings", text)
+        qualified = ar.render_developer_markdown(self.build(
+            ("deps", report("deps_audit", "cve/CVE-2026-1", summary={"not_observed": []}))))
+        self.assertNotIn("most severe", qualified)
+
 
 if __name__ == "__main__":
     unittest.main()

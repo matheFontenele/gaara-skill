@@ -64,7 +64,7 @@ except ModuleNotFoundError:  # pragma: no cover - older environment
 
 SCHEMA_VERSION = "1.2"
 SCRIPT_ORIGIN = "script"
-GAARA_VERSION = "3.2.5"
+GAARA_VERSION = "3.3.0"
 TOOL = "deps_audit"
 USER_AGENT = f"gaara-deps-audit/{GAARA_VERSION} (+https://github.com/matheFontenele/gaara-skill)"
 EXCERPT_MAX = 500
@@ -212,6 +212,7 @@ class Inventory:
     unpinned: list[Package] = field(default_factory=list)
     docker_images: list[Package] = field(default_factory=list)
     unresolved_manifests: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
 
     def add(self, package: Package) -> None:
         if package.pinned and package.version:
@@ -558,6 +559,69 @@ def parse_pipfile_lock(path: Path) -> list[Package]:
     return packages
 
 
+def parse_go_mod(path: Path) -> list[Package]:
+    lines = _read(path).splitlines()
+    requirements: dict[str, tuple[str, int]] = {}
+    replacements: dict[str, tuple[str, str | None]] = {}
+    block = None
+    for number, raw in enumerate(lines, 1):
+        line = raw.split('//', 1)[0].strip()
+        if not line:
+            continue
+        if line.startswith(('require (', 'replace (')):
+            block = line.split()[0]
+            continue
+        if line == ')':
+            block = None
+            continue
+        directive = block or (line.split()[0] if line.split() else '')
+        content = line[len(directive):].strip() if not block else line
+        if directive == 'require':
+            parts = content.split()
+            if len(parts) >= 2 and parts[0] != 'go':
+                requirements[parts[0]] = (parts[1], number)
+        elif directive == 'replace' and '=>' in content:
+            left, right = (part.strip() for part in content.split('=>', 1))
+            source = left.split()[0]
+            target = right.split()
+            replacements[source] = (target[0], target[1] if len(target) > 1 else None)
+    packages = []
+    for module, (version, number) in requirements.items():
+        target = replacements.get(module)
+        if target and (target[0].startswith('./') or target[0].startswith('../')):
+            continue
+        name, replacement_version = target if target else (module, None)
+        packages.append(Package('go', name, replacement_version or version, str(path), number, 'runtime', True, 'high'))
+    return packages
+
+
+def go_mod_local_replacements(path: Path) -> list[str]:
+    notes = []
+    block = False
+    for raw in _read(path).splitlines():
+        line = raw.split('//', 1)[0].strip()
+        if line.startswith('replace ('):
+            block = True
+            continue
+        if block and line == ')':
+            block = False
+            continue
+        if line.startswith('replace '):
+            line = line[len('replace '):]
+        elif not block:
+            continue
+        if '=>' not in line:
+            continue
+        left, right = (part.strip() for part in line.split('=>', 1))
+        module = left.split()[0] if left else ''
+        target = right.split()[0] if right else ''
+        if module and (target.startswith('./') or target.startswith('../')):
+            note = f"{module} replaced by a local path, so its code is not identifiable here"
+            if note not in notes:
+                notes.append(note)
+    return notes
+
+
 def parse_go_sum(path: Path) -> list[Package]:
     seen: set[tuple[str, str]] = set()
     packages: list[Package] = []
@@ -755,6 +819,7 @@ PARSERS: dict[str, tuple[str, Callable[[Path], list[Package]]]] = {
     "poetry.lock": ("poetry.lock", parse_poetry_lock),
     "Pipfile.lock": ("Pipfile.lock", parse_pipfile_lock),
     "go.sum": ("go.sum", parse_go_sum),
+    "go.mod": ("go.mod", parse_go_mod),
     "Cargo.lock": ("Cargo.lock", parse_cargo_lock),
     "Gemfile.lock": ("Gemfile.lock", parse_gemfile_lock),
     "gradle.lockfile": ("gradle.lockfile", parse_gradle_lockfile),
@@ -797,6 +862,9 @@ def build_inventory(root: Path, paths: Iterable[Path]) -> Inventory:
             continue
         fmt, parser = parser_entry
         display = _display(path, root)
+        if fmt == "go.mod":
+            inventory.notes.extend(note for note in go_mod_local_replacements(path)
+                                    if note not in inventory.notes)
         try:
             packages = parser(path)
         except Exception as exc:  # parser incompleto = cobertura declarada
@@ -807,6 +875,11 @@ def build_inventory(root: Path, paths: Iterable[Path]) -> Inventory:
             inventory.docker_images.extend(packages)
             inventory.manifests.append(Manifest(display, fmt, True, len(packages)))
             continue
+        if fmt == "go.sum" and path.with_name("go.mod").is_file():
+            inventory.manifests.append(Manifest(display, fmt, True, 0))
+            continue
+        if fmt == "go.sum" and not path.with_name("go.mod").is_file():
+            inventory.notes.append("go.sum without go.mod: every recorded version was inventoried, including versions no longer in the build")
         for package in packages:
             package = Package(package.ecosystem, package.name, package.version,
                               display, package.line, package.scope,
@@ -823,6 +896,9 @@ def build_inventory(root: Path, paths: Iterable[Path]) -> Inventory:
     # sibling composer.lock exists, it is the resolved source and the range is not an
     # "unversioned" dependency. Only the package that the lock does not cover
     # remains a gap (for example, a newly added dependency).
+    go_mod_dirs = {str(Path(m.path).parent) for m in inventory.manifests if m.fmt == "go.mod"}
+    if go_mod_dirs:
+        inventory.packages = [p for p in inventory.packages if not (Path(p.source).name == "go.sum" and str(Path(p.source).parent) in go_mod_dirs)]
     locked = {
         (str(Path(p.source).parent), p.ecosystem, p.name.lower())
         for p in inventory.packages
@@ -1336,7 +1412,9 @@ def hit_confidence(hit: Hit) -> str:
 
 
 def update_command(package: Package, fixed: str | None) -> str | None:
-    target = fixed or "<fixed version>"
+    if not fixed or "<" in fixed or ">" in fixed or "fixed" in fixed.lower():
+        return None
+    target = fixed
     if package.ecosystem == "packagist":
         return f"composer require {package.name}:{target} --with-all-dependencies"
     if package.ecosystem == "npm":
@@ -1429,10 +1507,10 @@ def hit_finding(hit: Hit, *, internet_exposed: bool, epss_threshold: float,
     }
 
     recommendation: dict[str, Any] = {
-        "action": "investigate" if major_jump else "patch",
-        "target": f"{package.name}@{fixed or 'fixed'}",
+        "action": "investigate" if major_jump or not fixed else "patch",
+        "target": f"{package.name}@{fixed}" if fixed else package.name,
         "rollback": rollback,
-        "requires_approval": not major_jump,
+        "requires_approval": bool(fixed) and not major_jump,
     }
     if command:
         recommendation["command"] = command
@@ -1555,7 +1633,9 @@ def inventory_findings(inventory: Inventory, root: Path) -> list[dict[str, Any]]
                        "Packages inside the image may be vulnerable."),
             "recommendation": {
                 "action": "investigate",
-                "command": "trivy image --severity HIGH,CRITICAL <image>  # external tool, not included",
+                "command": (f"trivy image --severity HIGH,CRITICAL "
+                            f"{inventory.docker_images[0].name}:{inventory.docker_images[0].version}  "
+                            f"# external tool, not included; repeat for each image in observations.images"),
                 "requires_approval": False,
             },
             "observations": {"images": [f"{i.name}:{i.version}" for i in inventory.docker_images]},
@@ -1604,17 +1684,31 @@ def build_result(*, inventory: Inventory, hits: list[Hit], sources: list[SourceM
     # One finding per fact: the same package+version+advisory coming from two manifests
     # (pom.xml and gradle.lockfile, for example) is the same risk, not two.
     unique: dict[tuple[str, str, str, str], Hit] = {}
+    advisory_ids: dict[tuple[str, str, str, str], set[str]] = {}
     for hit in hits:
         key = (hit.package.ecosystem, hit.package.name.lower(),
-               hit.package.version, hit.osv_id)
+               hit.package.version, hit.cve_id or hit.osv_id)
+        advisory_ids.setdefault(key, set()).add(hit.osv_id)
         existing = unique.get(key)
         if existing is not None:
             if hit.package.source not in existing.manifests:
                 existing.manifests.append(hit.package.source)
+            existing.aliases = list(dict.fromkeys(existing.aliases + hit.aliases))
+            existing.references = list(dict.fromkeys(existing.references + hit.references))[:5]
+            if hit.fixed:
+                a, b = _release_tuple(existing.fixed), _release_tuple(hit.fixed)
+                if existing.fixed is None or (b is not None and (a is None or _release_cmp(b, a) > 0)):
+                    existing.fixed = hit.fixed
+            if (hit.cvss_score or 0) > (existing.cvss_score or 0):
+                existing.cvss_score, existing.cvss_vector, existing.cvss_source = hit.cvss_score, hit.cvss_vector, hit.cvss_source
+                existing.severity_label = hit.severity_label
+            existing.kev = existing.kev or hit.kev
+            if hit.epss is not None: existing.epss = max(existing.epss or 0, hit.epss)
             continue
         hit.manifests = [hit.package.source]
         unique[key] = hit
     hits = list(unique.values())
+    advisory_ids = {key: sorted(ids) for key, ids in advisory_ids.items()}
 
     hits = sorted(hits, key=lambda h: (
         not h.kev,
@@ -1623,24 +1717,30 @@ def build_result(*, inventory: Inventory, hits: list[Hit], sources: list[SourceM
         h.package.name,
         h.osv_id,
     ))
-    truncated = False
     for hit in hits:
-        if len([f for f in findings if f["category"].startswith(("cve/", "supply-chain/known"))]) >= max_findings:
-            truncated = True
-            break
-        findings.append(hit_finding(hit, internet_exposed=internet_exposed,
-                                    epss_threshold=epss_threshold,
-                                    retrieved_at=retrieved_at))
-
+        finding = hit_finding(hit, internet_exposed=internet_exposed,
+                              epss_threshold=epss_threshold, retrieved_at=retrieved_at)
+        key = (hit.package.ecosystem, hit.package.name.lower(), hit.package.version,
+               hit.cve_id or hit.osv_id)
+        ids = advisory_ids[key]
+        finding["observations"]["advisory_ids"] = ids
+        finding["evidence"][0]["source"] = f"OSV {ids[0]}"
+        finding["evidence"][0]["url"] = f"https://osv.dev/vulnerability/{ids[0]}"
+        findings.append(finding)
     findings.sort(key=lambda f: (SEVERITY_RANK[f["severity"]],
                                  CONFIDENCE_RANK[f["confidence"]], f["title"]))
+    all_total = len(findings)
+    truncated = all_total > max_findings
+    all_findings = list(findings)
+    if truncated:
+        findings = findings[:max_findings]
     for index, item in enumerate(findings, 1):
         item["id"] = f"F-{index:03d}"
     for item in findings:
         item.setdefault("origin", SCRIPT_ORIGIN)
 
     counts = {level: 0 for level in ("critical", "high", "medium", "low")}
-    for item in findings:
+    for item in all_findings:
         counts[item["severity"]] += 1
 
     verdict = "stable" if not findings else "attention"
@@ -1654,7 +1754,7 @@ def build_result(*, inventory: Inventory, hits: list[Hit], sources: list[SourceM
         "docker_images": len(inventory.docker_images),
         "inventory": inventory_records(inventory),
         "queried": queried,
-        "with_advisory": len({(h.package.name, h.osv_id) for h in hits}),
+        "with_advisory": len({(h.package.name.lower(), h.package.version, h.cve_id or h.osv_id) for h in hits}),
         "skipped_ecosystems": sorted(set(skipped_ecosystems)),
         "sources": [
             {
@@ -1694,7 +1794,7 @@ def build_result(*, inventory: Inventory, hits: list[Hit], sources: list[SourceM
             + ", ".join(sorted(set(stale_sources)))
         )
     if truncated:
-        not_observed.append(f"finding list truncated at {max_findings}")
+        not_observed.append(f"the list below shows {len(findings)} of {all_total} findings; the severity counts cover all {all_total}")
     if not inventory.packages:
         not_observed.append("empty inventory: CVE correlation was not run")
 
@@ -1715,6 +1815,7 @@ def build_result(*, inventory: Inventory, hits: list[Hit], sources: list[SourceM
         "summary": {
             "verdict": verdict,
             "counts": counts,
+            "listing": {"total": all_total, "shown": len(findings), "truncated": truncated},
             "correlations": [],
             "not_observed": not_observed,
             "coverage": coverage,
@@ -1760,9 +1861,11 @@ def validate(result: dict[str, Any]) -> list[str]:
         if rec.get("action") not in NO_APPROVAL_ACTIONS and not rec.get("rollback"):
             errors.append(f"{item.get('id')}: action without rollback")
     counts = result.get("summary", {}).get("counts", {})
+    listing = result.get("summary", {}).get("listing")
     if require_origin:
         script_findings = [item for item in findings if item.get("origin") == SCRIPT_ORIGIN]
-        if sum(counts.values()) != len(script_findings):
+        expected = listing.get("total") if isinstance(listing, dict) else len(script_findings)
+        if sum(counts.values()) != expected:
             errors.append("counts do not match script-origin findings")
     elif sum(counts.values()) != len(findings):
         errors.append("counts do not match findings")
@@ -2080,7 +2183,8 @@ def render_markdown(result: dict[str, Any]) -> str:
         f"**Analysis host:** {scan['host']}",
         f"**Verdict:** {summary['verdict']}",
         f"**Findings:** " + " · ".join(
-            f"{SEVERITY_LABEL[k].lower()} {v}" for k, v in summary["counts"].items()),
+            f"{SEVERITY_LABEL[k].lower()} {v}" for k, v in summary["counts"].items()) +
+            (f" (showing {summary['listing']['shown']} of {summary['listing']['total']}; counts cover all)" if summary.get("listing", {}).get("truncated") else ""),
         "",
         "## Coverage",
         "",
@@ -2092,7 +2196,7 @@ def render_markdown(result: dict[str, Any]) -> str:
         f"| Dependencies identified | {coverage.get('dependencies', 0)} |",
         f"| Without a resolved version | {coverage.get('dependencies_unpinned', 0)} |",
         f"| Queried at the sources | {coverage.get('queried', 0)} |",
-        f"| With an advisory | {coverage.get('with_advisory', 0)} |",
+        f"| Dependency entries with an advisory | {coverage.get('with_advisory', 0)} |",
         "",
         "**Sources queried:**",
         "",
@@ -2294,6 +2398,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "the language runtime itself (PHP interpreter): not a package in any manifest, "
         "and OSV has no Packagist entry for php — use runtime_check.py --cve",
     ]
+    not_evaluated.extend(note for note in inventory.notes if note not in not_evaluated)
     if inventory.docker_images:
         not_evaluated.append("Docker image layers: no scanner (Trivy/Grype) in this version")
     if inventory.unresolved_manifests:

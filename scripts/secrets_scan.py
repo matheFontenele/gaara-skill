@@ -33,6 +33,7 @@ import argparse
 import base64
 import fnmatch
 import hashlib
+import ipaddress
 import json
 import math
 import os
@@ -44,13 +45,14 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Sequence
+from urllib.parse import unquote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import log_triage as triage  # noqa: E402
 
 SCHEMA_VERSION = triage.SCHEMA_VERSION
 TOOL = "secrets_scan"
-GAARA_VERSION = "3.2.5"
+GAARA_VERSION = "3.3.0"
 TOOL_VERSION = "1.0.0"
 
 MAX_FILE_BYTES = 2 * 1024 * 1024
@@ -249,6 +251,56 @@ def is_placeholder(value: str) -> bool:
     if re.fullmatch(r"[xX*.\-_\s]+", stripped):
         return True
     return bool(PLACEHOLDER_RE.search(stripped))
+
+
+DEMO_DB_USERS = {"user", "username", "foo", "bar", "bob", "test", "demo",
+                 "example", "myuser", "youruser", "pqgotest", "mydb"}
+DB_PLACEHOLDER_PASSWORDS = {
+    "password", "passwd", "pwd", "pass", "secret", "changeme", "change-me",
+    "change_me", "example", "dummy", "sample", "test", "123456", "letmein",
+    "admin", "root", "foo", "bar", "bob",
+}
+
+
+def normalize_credential(value: str) -> str:
+    """Decodes and flattens a URI credential so `p@ssword` compares as `password`."""
+    text = unquote(value).lower().translate(str.maketrans({"@": "a"}))
+    return re.sub(r"[^a-z0-9]", "", text)
+
+
+NORMALIZED_DB_PASSWORDS = {normalize_credential(item) for item in DB_PLACEHOLDER_PASSWORDS}
+NORMALIZED_DEMO_USERS = {normalize_credential(item) for item in DEMO_DB_USERS}
+
+
+def is_database_uri_example(value: str) -> bool:
+    """Recognize only database URI examples, without weakening other rules."""
+    try:
+        parsed = urlsplit(value)
+        username = parsed.username
+        password = parsed.password
+        host = parsed.hostname
+    except ValueError:
+        return False
+    if username is None or password is None:
+        return False
+    username, password = normalize_credential(username), normalize_credential(password)
+    if password not in NORMALIZED_DB_PASSWORDS:
+        return False
+    if username in NORMALIZED_DEMO_USERS:
+        return True
+    if host is None:
+        return False
+    host = host.lower().rstrip(".")
+    if host in {"localhost", "127.0.0.1", "0.0.0.0", "::1", "host", "db", "example.com", "1.2.3.4"}:
+        return True
+    if host.endswith(".example") or host.endswith(".local"):
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+        return any(address in ipaddress.ip_network(network) for network in
+                   ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24"))
+    except ValueError:
+        return False
 
 
 def looks_random(value: str) -> bool:
@@ -455,6 +507,9 @@ def scan_text(path: Path, text: str, hits: dict[tuple[str, str], Hit],
             for match in rule["pattern"].finditer(line):
                 value = match.group(0)
                 if is_placeholder(value):
+                    continue
+                if (rule["rule"] == "database-uri-with-password"
+                        and is_database_uri_example(value)):
                     continue
                 if rule["rule"] == "google-api-key" and not looks_random(value):
                     continue

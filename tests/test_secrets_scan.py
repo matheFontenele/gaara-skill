@@ -165,6 +165,49 @@ class DetectionTests(RepoCase):
 
 
 class NoFalsePositiveTests(RepoCase):
+    def test_interpolated_database_uris_are_placeholders(self) -> None:
+        self.write("app.go", 'a := "postgres://${DB_USER}:${DB_PASS}@localhost:5432/app"\n'
+                   'b := "postgres://user:${DB_PASSWORD}@db.internal/app"\n')
+        _, payload = self.run_scan()
+        self.assertEqual(payload["findings"], [])
+
+    def test_database_uri_examples_are_skipped_only_in_example_context(self) -> None:
+        examples = (
+            "postgres://pqgotest:password@localhost/pqgotest?sslmode=verify-full",
+            "mongodb://foo:bar@localhost:27017",
+            "mongodb://user:pwd@localhost:27017",
+            "postgres://bob:secret@1.2.3.4:5432/mydb?sslmode=verify-full",
+        )
+        for index, uri in enumerate(examples):
+            self.write(f"vendor/example{index}.go", f'uri := "{uri}"\n')
+        _, payload = self.run_scan()
+        self.assertEqual(payload["findings"], [])
+
+    def test_real_database_credentials_remain_reported_and_redacted(self) -> None:
+        uri = "postgres://app:S3cureR4nd0m@db.internal:5432/app"
+        self.write("app.go", f'uri := "{uri}"\n')
+        _, payload = self.run_scan()
+        finding = next(item for item in payload["findings"]
+                       if item["title"] == "Committed connection string with an inline password")
+        excerpt = finding["evidence"][0]["excerpt"]
+        self.assertIn("[REDACTED:connection string with an inline password]", excerpt)
+        self.assertNotIn("S3cureR4nd0m", excerpt)
+
+    def test_weak_real_and_percent_encoded_database_credentials(self) -> None:
+        # The .example host is already covered by the older whole-URI placeholder rule; this case uses a real-looking host.
+        self.write("weak.go", 'uri := "postgres://admin:password@db.prod.internal/app"\n')
+        self.write("encoded.go", 'uri := "postgres://foo:p%40ssword@localhost/db"\n')
+        _, payload = self.run_scan()
+        connection_findings = [item for item in payload["findings"]
+                               if item["title"] == "Committed connection string with an inline password"]
+        self.assertEqual(len(connection_findings), 1)
+
+    def test_non_placeholder_database_password_is_reported(self) -> None:
+        self.write("mongo.go", 'uri := "mongodb://reader:hunter2Xyz@10.0.0.5:27017/prod"\n')
+        _, payload = self.run_scan()
+        self.assertTrue(any(item["title"] == "Committed connection string with an inline password"
+                            for item in payload["findings"]))
+
     def test_env_example_placeholder_is_not_a_finding(self) -> None:
         self.write(".env.example", "AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE\n")
         completed, payload = self.run_scan()

@@ -252,7 +252,7 @@ A purchased license is a signed JSON file; nothing about it needs a server.
 
 ```bash
 python3 "$GAARA_HOME/scripts/license_check.py" buyer.json
-python3 "$GAARA_HOME/scripts/license_check.py" buyer.json --package gaara-3.2.5.tar.gz
+python3 "$GAARA_HOME/scripts/license_check.py" buyer.json --package gaara-3.3.0.tar.gz
 ```
 
 The signature is Ed25519 over the canonical form of `payload` (`json.dumps`, sorted keys, no whitespace, UTF-8), verified by `scripts/ed25519.py`, which implements RFC 8032 with the standard library and imports no network module. Exit codes are `0` valid, `1` invalid, `2` usage. When the signature fails, every field is printed as a claim rather than as fact, and an update window that has ended is a warning, not a failure: the license still covers the version the buyer received. Issuing is seller-side (`scripts/license_sign.py keygen` and `issue`) and `keygen` refuses to write the private key inside the repository.
@@ -262,7 +262,7 @@ The signature is Ed25519 over the canonical form of `payload` (`json.dumps`, sor
 The archive a buyer receives is produced by a script, because a digest that cannot be reproduced is not evidence:
 
 ```bash
-python3 scripts/package_build.py            # dist/gaara-3.2.5.tar.gz
+python3 scripts/package_build.py            # dist/gaara-3.3.0.tar.gz
 python3 scripts/package_build.py --output dist --allow-dirty --skip-key-check
 ```
 
@@ -370,6 +370,8 @@ python3 "$GAARA_HOME/scripts/deps_audit.py" --compare /tmp/before.json /tmp/afte
 ```
 
 SBOMs reflect only the recognized inventory; they do not invent hashes, licenses or relationships the scanner did not observe. SARIF exports findings, and the comparison does not prove a change in the deployed environment.
+
+Two limits belong with every result. The list of findings is capped (`--max-findings`, 200 by default) while the severity counts are not: `summary.listing` states the total, how many rows are shown and whether the list was truncated, so read the counts, not the row count. And for Go, the inventory comes from `go.mod` (the build list); `go.sum` is read only when no `go.mod` sits beside it, because it records every version ever downloaded.
 
 Fail2ban (dry-run by default):
 
@@ -561,6 +563,8 @@ Main references:
 | `deps_audit.py` finds everything clean | no manifest, or `--online` was not used | check `coverage` in the report: `queried: 0` means nothing was queried |
 | `deps_audit.py` misses a package | unrecognized manifest or unresolved version | `--list-parsers`; generate the lockfile (`composer install`, `npm install`, `pip-compile`); a manifest with no parser is named in `not_evaluated` |
 | `deps_audit.py` says `0 resolved dependencies, N declared` | `package.json`/`composer.json` without a lockfile | expected: ranges are not installed versions. Generate the lockfile to get a CVE correlation |
+| Fewer finding rows than the severity counts | list truncated at `--max-findings` | expected: read `summary.listing` (`total`, `shown`, `truncated`); the counts cover every finding |
+| The same CVE appears twice | older version, or two advisories without a shared CVE | advisories that share a CVE are merged in the current version; unrelated records stay separate on purpose |
 | `deps_audit.py` fails with 429 | NVD rate limit | use `NVD_API_KEY`, `--nvd off` or `--offline` with cache |
 | Dependency report says "not assessed" | source unavailable, Docker image or non-PHP code | correct behavior; see `coverage.sources[].error` |
 | Comparison lists no components | old reports without `summary.coverage.inventory` | generate both reports in JSON with the current version |

@@ -364,14 +364,28 @@ def validate_report(report: Any) -> tuple[list[str], list[str]]:
             if unknown:
                 errors.append(f"summary.counts has unknown levels: {', '.join(sorted(unknown))}")
             invalid = [level for level in SEVERITIES if not isinstance(counts.get(level), int)]
+            listing = summary.get("listing")
+            if listing is not None:
+                if not isinstance(listing, dict):
+                    errors.append("summary.listing is not an object")
+                    listing = {}
+                total, shown = listing.get("total"), listing.get("shown")
+                if not isinstance(total, int) or not isinstance(shown, int):
+                    errors.append("summary.listing total and shown must be integers")
+                elif shown > total:
+                    errors.append("summary.listing shown exceeds total")
+                elif shown != script_total:
+                    errors.append(f"summary.listing.shown is {shown}, but {script_total} script finding(s) are listed")
+                elif not invalid and sum(counts[level] for level in SEVERITIES) != total:
+                    errors.append("summary.counts does not match summary.listing.total")
             if invalid:
                 errors.append("summary.counts values must be integers")
-            elif sum(counts[level] for level in SEVERITIES) != script_total:
+            elif listing is None and sum(counts[level] for level in SEVERITIES) != script_total:
                 errors.append(
                     "summary.counts does not match the script-origin findings "
                     f"({sum(counts[level] for level in SEVERITIES)} in counts, {script_total} in findings)"
                 )
-            elif all(isinstance(counts.get(level), int) for level in SEVERITIES):
+            elif listing is None and all(isinstance(counts.get(level), int) for level in SEVERITIES):
                 expected = {level: 0 for level in SEVERITIES}
                 for finding in findings:
                     if not isinstance(finding, dict):

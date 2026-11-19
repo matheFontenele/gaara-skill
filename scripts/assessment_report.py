@@ -251,6 +251,7 @@ def build_assessment(reports: list[tuple[str, dict[str, Any]]],
             "finding_records": len(findings),
             "coverage": _safe_coverage(coverage),
             "scan_limits": scan_limits,
+            "listing": summary.get("listing") if isinstance(summary.get("listing"), dict) else None,
             "score": summary.get("score"),
             "not_observed": [plain(x, 240) for x in (summary.get("not_observed") or [])[:8]],
             "not_evaluated": [plain(x, 240) for x in (coverage.get("not_evaluated") or [])[:8]],
@@ -355,6 +356,18 @@ def build_assessment(reports: list[tuple[str, dict[str, Any]]],
         headline += (" The following report(s) do not declare the origin of their findings "
                      f"(schema before 1.2): {', '.join(legacy_reports)}.")
 
+    listings = [r["listing"] for r in report_summaries if r.get("listing")]
+    listing_summary = None
+    if listings:
+        listing_summary = {
+            "total": sum(int(item.get("total") or 0) for item in listings),
+            "shown": sum(int(item.get("shown") or 0) for item in listings),
+            "truncated": any(item.get("truncated") is True for item in listings),
+        }
+        if listing_summary["truncated"]:
+            headline += (f" The list below shows the {listing_summary['shown']} most severe of "
+                         f"{listing_summary['total']} finding(s); the severity counts cover all of them.")
+
     if findings:
         recommended_next = findings[0]["priority_explanation"]
     else:
@@ -375,6 +388,7 @@ def build_assessment(reports: list[tuple[str, dict[str, Any]]],
             },
             "unique_advisories": len(advisories),
             "severity_counts": dict(counts),
+            "listing": listing_summary,
             "unique_cves": len(cves),
             "findings_with_kev": len(kev_unique),
             "next_step": recommended_next,
@@ -446,6 +460,10 @@ def _developer_headline(assessment: dict[str, Any], places: list[dict[str, Any]]
     if claims and claims != len(places):
         text += (f" Two checks describing the same line are counted once "
                  f"({claims} findings, {len(places)} places).")
+    listing = assessment["summary"].get("listing")
+    if isinstance(listing, dict) and listing.get("truncated") is True:
+        text += (f" The list below shows the {listing['shown']} most severe of "
+                 f"{listing['total']} finding(s); the severity counts cover all of them.")
     return text
 
 
@@ -461,6 +479,9 @@ def _developer_tool_detail(report: dict[str, Any]) -> str:
             parts.append(f"{coverage['dependencies']} dependencies")
         elif coverage.get("dependencies_unpinned"):
             parts.append(f"0 resolved dependencies, {coverage['dependencies_unpinned']} declared without a lockfile")
+        listing = report.get("listing") or report.get("summary", {}).get("listing")
+        if isinstance(listing, dict) and listing.get("truncated") is True:
+            parts.append(f"showing {listing.get('shown')} of {listing.get('total')} findings")
         if coverage.get("manifests_found") is not None:
             parts.append(f"{coverage.get('manifests_parsed', 0)}/"
                          f"{coverage['manifests_found']} dependency files")

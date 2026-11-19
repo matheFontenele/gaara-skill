@@ -2,6 +2,34 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.3.0] — 2026-11-19
+
+### Fixed
+
+- **One advisory was reported twice.** OSV publishes the same vulnerability as a GitHub advisory and as a PYSEC record. `deps_audit.py` deduplicated by OSV id, so one CVE became two findings with the same title and, worse, two different recommendations: `CVE-2026-28277 in langgraph 1.0.2` appeared once as `high` with no fixed version and once as `medium` fixed in `1.0.10`. Records are now merged by CVE (by OSV id when the record carries no CVE): the highest CVSS wins, the highest **stable** fixed version wins (`1.0.10` over `1.0.10rc1`, never string order), KEV and EPSS survive the merge, and every advisory id stays auditable in `observations.advisory_ids`. The cited advisory is the first of those ids, so a merged finding never points at a record it dropped while quoting the other one. On OWASP crAPI this removed 333 duplicate rows: 1022 findings became 324, with 322 distinct advisories and zero repeated titles.
+- **The list was capped, the counts were not — and nothing said so.** With the default limit of 200, crAPI produced 202 findings and counts `18/59/124/1`, and the report presented those as the totals for 450 vulnerable entries. Every finding is now built before the list is shortened: `summary.counts` covers everything the scan found, `summary.listing` declares `total`, `shown` and `truncated`, and the Markdown report, the developer summary and `not_observed` all repeat the two numbers. The same run now reports 324 findings with counts `22/137/135/30` whether the list shows 200 rows or 324.
+- **A placeholder reached a copy-paste command.** When the advisory named no fixed version, the recommendation still emitted `python3 -m pip install "langchain-core>=<fixed version>"` and the target `pkg@fixed` — 642 of the 1022 findings in the crAPI run. A finding without a fixed version is now `investigate`, with no `command` key and a target that carries no version; a `patch` finding always names a concrete version. The Docker finding stopped emitting `trivy image … IMAGE_NAME` and names the first image it actually observed.
+- **`go.sum` was treated as the build list.** It records every version ever downloaded, so crAPI's Go services produced 655 findings from 9 modules and versions no longer compiled. `go.mod` is now the source of truth (both `require` forms, `// indirect` kept, `go` directive ignored); `go.sum` is read only when no `go.mod` sits beside it, and the report then says that superseded versions were inventoried too. A module replaced by a local path is skipped and named in `not_evaluated`. The same run inventories 22 Go modules and reports 36 Go findings across 5 affected modules.
+- **Documentation examples in vendored code were reported as leaks.** Four high-confidence `database-uri-with-password` findings on crAPI came from comments in `lib/pq` and `mongo-driver`: `postgres://pqgotest:password@localhost/…`, `mongodb://foo:bar@localhost:27017`. The rule now judges the decoded credential pair instead of the whole URI: a placeholder-ish password together with a demo user (`user`, `foo`, `bob`, `pqgotest`) or a local/documentation host is an example. `postgres://admin:password@db.prod.internal/app` and `postgres://app:S3cureR4nd0m@db.internal:5432/app` are still reported, and `postgres://${DB_USER}:${DB_PASS}@localhost/…` is still suppressed by the original placeholder rule. `vendor/` is not skipped: a real secret in vendored code is still a real secret.
+
+### Added
+
+- `summary.listing` — optional, additive: `{total, shown, truncated}`. `validate_report.py` checks that `shown` equals the number of script findings in the file, that `shown <= total`, and that the counts add up to `total`. Reports without `listing` keep the previous rule.
+- `observations.advisory_ids` on dependency findings: every OSV record merged into that finding.
+- `tests/test_deps_audit_go_mod.py` and `tests/test_deps_audit_merge_listing.py`.
+
+### Changed
+
+- `assessment_report.py` carries the truncation into the developer summary and into the headline ("the list below shows the 200 most severe of 324 findings"), and keeps the `0 resolved dependencies, N declared without a lockfile` line from being printed next to a non-zero dependency count.
+- The Markdown coverage row now reads `Dependency entries with an advisory`: it counts dependency+version entries with at least one advisory, not advisories, and not rows.
+- `references/appsec-assessment.md` and `docs/technical-guide.md` document the merge, the listing and the Go build list; `references/finding-schema.md` documents `summary.listing`.
+
+### Behaviour worth knowing
+
+- **Fewer findings is the point.** 1022 → 324 on crAPI is not a quieter scanner: it is the same advisories, counted once each, with the commands that would have broken a build removed.
+- A pre-release fix never wins the merge over a stable one when both are published; if only a pre-release exists, it is used and named as published.
+- Merging cannot lose KEV or EPSS, because both are per CVE; `kev: true` from either record survives.
+
 ## [3.2.5] — 2026-11-19
 
 ### Fixed

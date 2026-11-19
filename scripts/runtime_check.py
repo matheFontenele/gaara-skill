@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import log_triage as triage  # noqa: E402
 
 SCHEMA_VERSION = triage.SCHEMA_VERSION
-GAARA_VERSION = "3.2.5"
+GAARA_VERSION = "3.3.0"
 EXCERPT_MAX = triage.EXCERPT_MAX
 SEVERITY_RANK = triage.SEVERITY_RANK
 CONFIDENCE_RANK = triage.CONFIDENCE_RANK

@@ -182,7 +182,7 @@ Without `locator`, the evidence is not verifiable — and an unverifiable findin
 | Field | Rule |
 |---|---|
 | `verdict` | `stable` \| `attention` \| `incident` |
-| `counts` | Must add up exactly to the total of `findings` |
+| `counts` | Must add up exactly to the total of `findings`; with `listing`, to `listing.total` |
 | `correlations[]` | Each internal `findings[]` must exist |
 | `not_observed` | List of relevant absences |
 | `coverage` | Optional (schema 1.1). Declared coverage — see §3.4.1 |
@@ -224,11 +224,26 @@ Rules:
 - `not_evaluated[]` is mandatory when coverage is partial, and it is what allows answering "I found nothing" without lying.
 - `inventory[]` (additive in 1.1) stores only observed identity/version/scope/origin; it enables the SBOM and comparison. Unobserved hashes, licenses and edges must not be inferred.
 
-#### 3.4.2 Accepted versions
+#### 3.4.2 `summary.listing` (optional, additive)
+
+A scanner may cap how many findings it writes while still counting every one it produced. Without a declaration, the reader takes the row count for the total. When the list is capped, the report states it:
+
+```json
+"listing": { "total": 1022, "shown": 200, "truncated": true }
+```
+
+Rules:
+
+- `shown` equals the number of findings in the file; `total` is everything the scan found; `shown <= total`.
+- The severity counts cover `total`, not `shown`. A report whose counts add up to `shown` is understating the scan.
+- `not_observed` repeats the two numbers in prose, so a reader who only skips to the end still learns the list was cut.
+- Without `listing`, the rule is unchanged: the counts must add up to the findings in the file.
+
+#### 3.4.3 Accepted versions
 
 `schema_version` `1.0`, `1.1` and `1.2` are valid. `1.1` is **additive**: it accepts the `supply-chain/` prefix in `category`, `coverage` in `summary` and `retrieved_at` in any API evidence. `1.2` adds the mandatory `findings[].origin`; `counts` covers only `script` findings. Older results remain valid and do not need to be migrated, but they declare no provenance and the summary must say so.
 
-#### 3.4.3 Verdict in a dependency audit
+#### 3.4.4 Verdict in a dependency audit
 
 `incident` means observed compromise. A known vulnerability is **not** a compromise: `deps_audit.py` never declares `incident`, at most `attention`. The log/IR routine is what supports `incident`.
 
