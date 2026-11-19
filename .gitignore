@@ -12,6 +12,9 @@ assets/config.json
 .env.*
 !.env.example
 
+# Build output
+dist/
+
 # License material
 license-private*
 buyer.json

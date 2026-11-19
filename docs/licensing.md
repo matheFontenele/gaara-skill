@@ -23,7 +23,7 @@ the offers and the reasoning behind them.
 | Delivery | Repository access or signed package | Same, plus onboarding by email |
 | Support channel | Email, installation and defects | Email, plus one review call on the first assessment |
 
-Both editions include the full skill: 17 reference modules, 15 scripts, the test
+Both editions include the full skill: 17 reference modules, 16 scripts, the test
 suite and the documentation. There is no crippled tier — a buyer who cannot
 evaluate the output should not also have to guess which half they got.
 
@@ -105,6 +105,24 @@ the checker labels every field as a claim instead of printing "15 seats" as if
 it were granted. Issuing is seller-side — `scripts/license_sign.py keygen` and
 `issue` — and `keygen` refuses to write the private key inside the repository.
 
+### The archive is built, not zipped by hand
+
+A digest is only worth recording if the seller can reproduce it, so the package
+comes from a script:
+
+```bash
+python3 scripts/package_build.py
+# dist/gaara-3.2.0.tar.gz  +  dist/gaara-3.2.0.tar.gz.sha256
+```
+
+The version is read from `SKILL.md`, entries are sorted and the timestamp and
+owner are fixed, so two builds of one commit are byte-identical. Inside the
+archive, `MANIFEST.sha256` lists every shipped file; the buyer verifies it with
+`sha256sum -c MANIFEST.sha256` after extracting. `tests/`, `docs/` and
+`assets/config.json` never ship, and the build stops instead of continuing when
+the checkout is dirty, when the public key is missing or malformed, or when a
+file that looks like a secret is in the include set.
+
 There is deliberately no DRM. At US$ 39, a gate that can be bypassed is worse
 than no gate: it breaks honest buyers' installs and slows nobody else. The
 practical protection is the update window (a leaked old copy stops improving)
@@ -149,6 +167,9 @@ Before the first sale, all of these must be true:
 - [ ] Delivery tested end to end on a clean machine, for both paths.
 - [x] `scripts/license_check.py` written and tested: rejects a tampered license,
       accepts a valid one, uses only the standard library.
+- [x] `scripts/package_build.py` builds the archive deterministically, ships a
+      `MANIFEST.sha256` inside it, and refuses a dirty tree, a missing key or a
+      secret-shaped file.
 - [ ] Seller key pair generated; the public key published in `assets/`, the
       private key stored offline and backed up.
 - [ ] Support channel monitored; refund requests answered within the stated

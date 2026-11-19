@@ -44,24 +44,28 @@ On the Gaara listing, choose **Install skill → Auto-sync** for Claude Code, Cl
 
 ### From the downloaded archive
 
-**Direct download** gives you the whole skill as a `.tar.gz`. Extract it so that `SKILL.md` sits at the top of a folder named `gaara` inside your agent's skills directory:
+**Direct download** gives you the whole skill as a `.tar.gz` whose name carries the version you bought. The download includes a `.sha256` beside it; check it first, then extract so that `SKILL.md` sits at the top of a folder named `gaara` inside your agent's skills directory:
+
+```bash
+sha256sum -c gaara-3.2.0.tar.gz.sha256
+```
 
 ```bash
 # Claude Code
 mkdir -p ~/.claude/skills/gaara
-tar -xzf gaara-skill.tar.gz -C ~/.claude/skills/gaara --strip-components=1
+tar -xzf gaara-3.2.0.tar.gz -C ~/.claude/skills/gaara --strip-components=1
 
 # Codex
 mkdir -p ~/.codex/skills/gaara
-tar -xzf gaara-skill.tar.gz -C ~/.codex/skills/gaara --strip-components=1
+tar -xzf gaara-3.2.0.tar.gz -C ~/.codex/skills/gaara --strip-components=1
 
 # Cursor
 mkdir -p ~/.cursor/skills/gaara
-tar -xzf gaara-skill.tar.gz -C ~/.cursor/skills/gaara --strip-components=1
+tar -xzf gaara-3.2.0.tar.gz -C ~/.cursor/skills/gaara --strip-components=1
 
 # OpenCode
 mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara"
-tar -xzf gaara-skill.tar.gz -C "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara" --strip-components=1
+tar -xzf gaara-3.2.0.tar.gz -C "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara" --strip-components=1
 ```
 
 `--strip-components=1` assumes the archive wraps everything in one top-level folder, as multi-file skills usually do. If yours extracts `SKILL.md` directly, drop the flag.
@@ -136,10 +140,10 @@ Gaara does not install tools, edit `sshd_config`, flush jails, disable firewalls
 ```text
 SKILL.md                  intent router, safety rules, output contract
 references/               17 focused modules loaded on demand
-scripts/                  15 analysis, reporting and licensing tools
+scripts/                  16 analysis, reporting and licensing tools
 assets/                   configuration examples
 docs/                     technical guide and marketplace material
-tests/                    329 tests, including golden outputs
+tests/                    345 tests, including golden outputs
 ```
 
 **Scripts**
@@ -158,6 +162,8 @@ tests/                    329 tests, including golden outputs
 | `ir_triage.sh` | Read-only incident IoC collection |
 | `f2b_guard.py` | Guarded Fail2ban check/ban/unban/sweep |
 | `save_log_report.py` | Writes a redacted report after confirmation |
+| `license_check.py` | Verifies a signed license offline; explains what the signature does and does not prove |
+| `package_build.py` | Builds the deliverable archive reproducibly, with a manifest inside (seller) |
 
 ---
 

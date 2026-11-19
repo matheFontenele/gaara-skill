@@ -257,6 +257,19 @@ python3 "$GAARA_HOME/scripts/license_check.py" buyer.json --package gaara-3.2.0.
 
 The signature is Ed25519 over the canonical form of `payload` (`json.dumps`, sorted keys, no whitespace, UTF-8), verified by `scripts/ed25519.py`, which implements RFC 8032 with the standard library and imports no network module. Exit codes are `0` valid, `1` invalid, `2` usage. When the signature fails, every field is printed as a claim rather than as fact, and an update window that has ended is a warning, not a failure: the license still covers the version the buyer received. Issuing is seller-side (`scripts/license_sign.py keygen` and `issue`) and `keygen` refuses to write the private key inside the repository.
 
+### 3.12 Packaging
+
+The archive a buyer receives is produced by a script, because a digest that cannot be reproduced is not evidence:
+
+```bash
+python3 scripts/package_build.py            # dist/gaara-3.2.0.tar.gz
+python3 scripts/package_build.py --output dist --allow-dirty --skip-key-check
+```
+
+The version is read from `SKILL.md`. Entries are sorted, the mtime is fixed at the 1980 epoch, the owner is `root:root` and the gzip header carries no timestamp, so two builds of the same commit are byte-identical — which is what makes `license_sign.py issue --package` meaningful. `MANIFEST.sha256` inside the archive lists every shipped file in `sha256sum` format.
+
+What ships is an allowlist: `SKILL.md`, `LICENSE`, `README.md`, `CHANGELOG.md`, `references/`, `scripts/`, `assets/`. `tests/`, `docs/`, `TODO.local.md` and `assets/config.json` never do. The build refuses rather than skips when the checkout is dirty, when `assets/license-public-key.txt` is missing or unparseable, when a required file is absent, or when the include set contains something that looks like a secret (`buyer.json`, `*.pem`, `*.key`, `.env`, `license-private*`, `*.log`) or a symlink.
+
 ---
 
 ## 4. First steps
@@ -439,7 +452,7 @@ docker build -f tests/sandbox/Dockerfile -t gaara-sandbox .
 docker run --rm --network none gaara-sandbox
 ```
 
-The suite has **329 tests** covering log triage/redaction, incident response, PHP auditing, dependencies, committed secrets, application surface, database exposure, a two-project Next.js corpus, offline license verification (including the RFC 8032 vectors), developer-audience rendering, Fail2ban, hardening, assessment reports, report validation and saved reports. The sandbox uses `python:3.12-slim`, with no real Fail2ban and no access to the host.
+The suite has **345 tests** covering log triage/redaction, incident response, PHP auditing, dependencies, committed secrets, application surface, database exposure, a two-project Next.js corpus, offline license verification (including the RFC 8032 vectors), developer-audience rendering, Fail2ban, hardening, assessment reports, report validation and saved reports. The sandbox uses `python:3.12-slim`, with no real Fail2ban and no access to the host.
 
 Hermes smoke test, after installation:
 
@@ -474,6 +487,7 @@ Acceptance records live in `tests/expected/`:
 SKILL.md                     skill entry point and router
 references/                  knowledge loaded on demand
 scripts/                     standard-library tools
+dist/                        built archives and their .sha256 (git-ignored)
 assets/                      example config and baseline
 tests/                       deterministic suite and fixtures
 LICENSE                      commercial license
