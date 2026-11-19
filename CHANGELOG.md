@@ -2,6 +2,21 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.1.0] — 2026-11-19
+
+### Added
+
+- **Finding provenance.** Schema `1.2` adds a mandatory `origin` to every finding: `script` when a scanner produced it, `inferred` when the agent reasoned about it. Only `script` findings enter `summary.counts`; an `inferred` finding never carries an action that changes the system. Before this, a hand-written finding and a scanner result were indistinguishable in the report.
+- **`scripts/validate_report.py`.** Mechanical validation of a report before delivery: origin, evidence `locator`, closed taxonomy, advisory `url` + `retrieved_at`, every CVE/GHSA cited in the prose must appear in the evidence, counts per severity, correlations. Exit `0` valid, `1` invalid, `2` usage.
+- **Save gate.** `save_log_report.py --report FILE.json` runs the validator and refuses to write the Markdown summary when the report is not backed by evidence.
+- **R8 in `SKILL.md`.** Zero findings is a valid result and is reported as such; never create a finding to satisfy a request, and never present reasoning as observation.
+
+### Changed
+
+- All scanners emit `schema_version 1.2` and `origin: script`: `log_triage.py`, `harden_check.py`, `php_audit.py`, `deps_audit.py`, `ir_triage.sh`.
+- `assessment_report.py` lists agent-written findings in a separate section, outside the severity counts, refuses a `1.2` report whose findings do not declare `origin`, and states per report whether provenance was declared.
+- `deps_audit.py` reports the product version (`GAARA_VERSION`) instead of the stale `2.6.0` in SARIF and the User-Agent.
+
 ## [3.0.1] — 2026-11-18
 
 ### Fixed

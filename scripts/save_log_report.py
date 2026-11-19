@@ -63,9 +63,32 @@ def main(argv: list[str] | None = None) -> int:
         "--confirmed", action="store_true",
         help="confirms that the user authorized saving this redacted summary",
     )
+    parser.add_argument(
+        "--report", action="append", default=[], metavar="FILE.json",
+        help="JSON report summarized here; refuses to save when it fails validation",
+    )
     args = parser.parse_args(argv)
     if not args.confirmed:
         parser.error("saving requires --confirmed after explicit consent")
+
+    if args.report:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from validate_report import load, validate_report  # noqa: PLC0415
+
+        failures: list[str] = []
+        for name in args.report:
+            try:
+                errors, _ = validate_report(load(Path(name)))
+            except (OSError, ValueError) as exc:
+                failures.append(f"{name}: {exc}")
+                continue
+            failures.extend(f"{name}: {error}" for error in errors)
+        if failures:
+            print("error: refusing to save a report that is not backed by evidence:",
+                  file=sys.stderr)
+            for failure in failures:
+                print(f"  {failure}", file=sys.stderr)
+            return 3
 
     try:
         destination = save_report(sys.stdin.read(), default_report_dir())

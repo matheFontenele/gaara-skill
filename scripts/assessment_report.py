@@ -22,10 +22,15 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Sequence
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 MAX_INPUT_BYTES = 64 * 1024 * 1024
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 SEVERITY_LABEL = {"critical": "Critical", "high": "High", "medium": "Medium", "low": "Low"}
+
+ORIGIN_SCRIPT = "script"
+ORIGIN_INFERRED = "inferred"
+ORIGIN_LEGACY = "legacy"
+NO_APPROVAL = {"none", "monitor", "investigate", "escalate"}
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -43,6 +48,19 @@ def plain(value: Any, limit: int = 400) -> str:
 
 def md(value: Any, limit: int = 400) -> str:
     return MARKDOWN_RE.sub(r"\\\1", plain(value, limit))
+
+
+def origin_of(finding: dict[str, Any]) -> str:
+    """`script` = produced by a scanner, `inferred` = written by the agent.
+
+    Schema 1.0/1.1 reports predate the field; they are treated as `legacy` and
+    counted as script output, but the summary declares that provenance was not
+    stated by the report.
+    """
+    value = str(finding.get("origin", "")).strip().lower()
+    if value in {ORIGIN_SCRIPT, ORIGIN_INFERRED}:
+        return value
+    return ORIGIN_LEGACY
 
 
 def load_report(spec: str) -> tuple[str, dict[str, Any]]:
@@ -67,6 +85,15 @@ def load_report(spec: str) -> tuple[str, dict[str, Any]]:
         raise ValueError(f"{label}: findings must be a list")
     if not isinstance(report.get("scan", {}), dict) or not isinstance(report.get("summary", {}), dict):
         raise ValueError(f"{label}: invalid scan/summary structure")
+    if str(report.get("schema_version", "")) == "1.2":
+        for index, finding in enumerate(report.get("findings", []), 1):
+            if not isinstance(finding, dict):
+                raise ValueError(f"{label}: finding {index} is not an object")
+            if origin_of(finding) == ORIGIN_LEGACY:
+                raise ValueError(
+                    f"{label}: finding {finding.get('id') or index} has no origin; "
+                    "schema 1.2 requires script or inferred"
+                )
     return label, report
 
 
@@ -196,6 +223,7 @@ def build_assessment(reports: list[tuple[str, dict[str, Any]]]) -> dict[str, Any
     kev_unique: set[str] = set()
     cves: set[str] = set()
     advisories: set[str] = set()
+    inferred_total = 0
 
     for label, report in reports:
         scan = report.get("scan", {})
@@ -205,10 +233,13 @@ def build_assessment(reports: list[tuple[str, dict[str, Any]]]) -> dict[str, Any
             coverage = {}
         scan_limits = scan.get("limits") or {}
         findings = report.get("findings") or []
+        schema_version = str(report.get("schema_version", "")).strip()
         report_summaries.append({
             "label": label,
             "tool": plain(scan.get("tool", "unidentified tool"), 80),
             "finished_at": plain(scan.get("finished_at", ""), 40),
+            "schema_version": plain(schema_version or "undeclared", 16),
+            "provenance_declared": schema_version == "1.2",
             "finding_records": len(findings),
             "coverage": _safe_coverage(coverage),
             "scan_limits": scan_limits,
@@ -224,24 +255,33 @@ def build_assessment(reports: list[tuple[str, dict[str, Any]]]) -> dict[str, Any
         for finding in findings:
             if not isinstance(finding, dict):
                 continue
+            origin = origin_of(finding)
+            if origin == ORIGIN_INFERRED:
+                inferred_total += 1
             severity = str(finding.get("severity", "low"))
             if severity not in counts:
                 severity = "low"
-            identity = _finding_identity(label, finding)
+            identity = (origin, *_finding_identity(label, finding))
             observations = finding.get("observations") or {}
             advisory = _advisory_id(finding)
-            if advisory:
-                advisories.add(advisory)
-            if advisory.startswith("CVE-"):
-                cves.add(advisory)
-            if observations.get("kev"):
-                kev_unique.add(advisory or identity[-1])
+            if origin != ORIGIN_INFERRED:
+                if advisory:
+                    advisories.add(advisory)
+                if advisory.startswith("CVE-"):
+                    cves.add(advisory)
+                if observations.get("kev"):
+                    kev_unique.add(advisory or identity[-1])
             item = grouped.get(identity)
             if item is None:
                 action, explanation = _priority(finding)
+                if origin == ORIGIN_INFERRED and action not in NO_APPROVAL:
+                    action = "investigate"
+                    explanation = ("written by the agent, not by a scanner; "
+                                   "collect evidence before acting")
                 package, version = _package(finding)
                 item = {
                     "label": label,
+                    "origin": origin,
                     "severity": severity,
                     "confidence": str(finding.get("confidence", "low")),
                     "title": plain(finding.get("title", "Untitled finding"), 300),
@@ -278,8 +318,11 @@ def build_assessment(reports: list[tuple[str, dict[str, Any]]]) -> dict[str, Any
         item["label"].lower(),
         item["title"].lower(),
     ))
-    for item in findings:
+    script_findings = [item for item in findings if item["origin"] != ORIGIN_INFERRED]
+    inferred_findings = [item for item in findings if item["origin"] == ORIGIN_INFERRED]
+    for item in script_findings:
         counts[item["severity"]] += 1
+    findings = script_findings
 
     high_or_critical = counts["critical"] + counts["high"]
     if high_or_critical:
@@ -292,6 +335,14 @@ def build_assessment(reports: list[tuple[str, dict[str, Any]]]) -> dict[str, Any
         headline = ("The reports provided contain no findings. This is not a security certificate: "
                     "the conclusion applies only to what was analyzed and to the sources consulted.")
 
+    if inferred_findings:
+        headline += (f" In addition, {len(inferred_findings)} item(s) were written by the agent's reasoning, "
+                     "not by a scanner; they are listed separately and are not included in the severity counts.")
+    legacy_reports = [r["label"] for r in report_summaries if not r["provenance_declared"]]
+    if legacy_reports:
+        headline += (" The following report(s) do not declare the origin of their findings "
+                     f"(schema before 1.2): {', '.join(legacy_reports)}.")
+
     if findings:
         recommended_next = findings[0]["priority_explanation"]
     else:
@@ -303,6 +354,12 @@ def build_assessment(reports: list[tuple[str, dict[str, Any]]]) -> dict[str, Any
             "headline": headline,
             "reports_received": len(reports),
             "unique_findings": len(findings),
+            "unique_inferred": len(inferred_findings),
+            "provenance": {
+                ORIGIN_SCRIPT: len(findings),
+                ORIGIN_INFERRED: len(inferred_findings),
+                "reports_without_declared_origin": legacy_reports,
+            },
             "unique_advisories": len(advisories),
             "severity_counts": dict(counts),
             "unique_cves": len(cves),
@@ -312,12 +369,14 @@ def build_assessment(reports: list[tuple[str, dict[str, Any]]]) -> dict[str, Any
         },
         "reports": report_summaries,
         "findings": findings,
+        "inferred_findings": inferred_findings,
         "not_evaluated": list(dict.fromkeys(not_evaluated)),
         "not_observed": list(dict.fromkeys(not_observed)),
         "limitations": [
             "This file only summarizes the reports provided; it does not run scanners or validate their results.",
             "A local report does not confirm the deployed version, real exposure, use of a vulnerable feature or exploitation.",
             "A finding missing from a report does not prove remediation; compare scope, coverage, date and sources.",
+            "Items marked as written by the agent are reasoning, not observation: they carry no scanner evidence and are excluded from the severity counts.",
         ],
     }
 
@@ -346,6 +405,8 @@ def render_markdown(assessment: dict[str, Any]) -> str:
         f"| Medium | {summary['severity_counts']['medium']} | Confirm the condition and plan handling that fits. |",
         f"| Low | {summary['severity_counts']['low']} | Track it or group it with low-risk fixes. |",
         "",
+        "The severity counts include only findings produced by a scanner. Items written by the agent appear in their own section.",
+        "",
     ]
     if findings := assessment["findings"]:
         lines += ["## Priorities", ""]
@@ -368,8 +429,25 @@ def render_markdown(assessment: dict[str, Any]) -> str:
     else:
         lines += ["No finding was included in the reports received. That does not prove the absence of vulnerabilities.", ""]
 
-    lines += ["## Where this summary came from", "", "| Report | Tool | Date | Records | Declared coverage |",
-              "|---|---|---|---:|---|"]
+    if inferred := assessment.get("inferred_findings"):
+        lines += [
+            "## Written by the agent, not by a scanner",
+            "",
+            "These items came from reasoning over the reports. They carry no scanner evidence, "
+            "stay outside the severity counts and need confirmation before any action.",
+            "",
+            "| Item | Origin | Category | Report(s) |",
+            "|---|---|---|---|",
+        ]
+        for finding in inferred:
+            lines.append(
+                f"| {md(finding['title'], 180)} | agent | `{md(finding['category'], 100)}` | "
+                f"{md(', '.join(finding['sources']), 80)} |"
+            )
+        lines.append("")
+
+    lines += ["## Where this summary came from", "", "| Report | Tool | Date | Records | Finding origin | Declared coverage |",
+              "|---|---|---|---:|---|---|"]
     for report in assessment["reports"]:
         coverage = report["coverage"] or {}
         coverage_text = []
@@ -385,6 +463,7 @@ def render_markdown(assessment: dict[str, Any]) -> str:
         lines.append(
             f"| {md(report['label'], 80)} | {md(report['tool'], 80)} | "
             f"{md(report['finished_at'] or 'no date', 40)} | {report['finding_records']} | "
+            f"{'declared' if report.get('provenance_declared') else 'not declared'} | "
             f"{md('; '.join(coverage_text) or 'see annex / original report', 160)} |"
         )
     lines += ["", "## What has not been assessed yet", ""]

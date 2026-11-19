@@ -236,6 +236,16 @@ chmod +x scripts/*.py scripts/*.sh
 
 The analysis scripts are read-only. `f2b_guard.py` changes Fail2ban only when it receives `--execute` and `--approved-by` in the same call.
 
+### 3.10 Evidence before delivery
+
+A report is a claim about someone's system, so it is checked before it circulates:
+
+```bash
+python3 "$GAARA_HOME/scripts/validate_report.py" report.json
+```
+
+Every finding declares `origin`: `script` when a scanner produced it, `inferred` when the agent reasoned about it. Only `script` findings enter the severity counts, and an `inferred` finding never carries an action that changes the system. The validator also refuses a CVE cited in the prose that does not appear in the evidence, evidence without a `locator`, an advisory without a URL and a retrieval date, and counts that do not match the findings. `save_log_report.py --report report.json` runs the same check before writing.
+
 ---
 
 ## 4. First steps
@@ -415,7 +425,7 @@ docker build -f tests/sandbox/Dockerfile -t gaara-sandbox .
 docker run --rm --network none gaara-sandbox
 ```
 
-The suite has **193 tests** covering log triage/redaction, incident response, PHP auditing, dependencies, Fail2ban, hardening, assessment reports and saved reports. The sandbox uses `python:3.12-slim`, with no real Fail2ban and no access to the host.
+The suite has **227 tests** covering log triage/redaction, incident response, PHP auditing, dependencies, Fail2ban, hardening, assessment reports, report validation and saved reports. The sandbox uses `python:3.12-slim`, with no real Fail2ban and no access to the host.
 
 Hermes smoke test, after installation:
 

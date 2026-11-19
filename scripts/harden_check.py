@@ -1774,6 +1774,7 @@ def finalize(host: Host, controls: list[Control], *, scan_id: str, now: datetime
             notes.append(f"not assessed: {control.title} — {control.excerpt}")
     notes = list(dict.fromkeys(note for note in notes if note))
     sources = sorted(host.sources)
+    triage.mark_origin(findings)
     result: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "scan": {

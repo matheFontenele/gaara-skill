@@ -87,6 +87,8 @@ never writes outside --output
 timeout on any external call
 ```
 
+Every finding emitted by a script is `origin: script` — reuse `log_triage.mark_origin(findings)` when the script already imports the shared module. The agent never adds findings to a scanner report by hand; anything it infers goes in its own `inferred` finding, outside the counts. Before the report is delivered, `validate_report.py` must accept it.
+
 **Action (changes the system):** in addition to everything above, mandatorily:
 
 - `--dry-run` by default; `--apply` to execute;

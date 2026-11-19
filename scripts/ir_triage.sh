@@ -622,6 +622,7 @@ with open(findings_path, encoding="utf-8", errors="replace") as handle:
             "category": cat,
             "severity": sev,
             "confidence": conf,
+            "origin": "script",
             "evidence": [{
                 "source": source,
                 "locator": locator,
@@ -679,7 +680,7 @@ for art in artifacts:
         pass
 
 result = {
-    "schema_version": "1.0",
+    "schema_version": "1.2",
     "scan": {
         "id": f"gaara-{start.strftime('%Y%m%d')}-ir",
         "tool": "ir_triage",

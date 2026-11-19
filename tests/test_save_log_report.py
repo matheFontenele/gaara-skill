@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -43,6 +44,37 @@ class SaveLogReportTests(unittest.TestCase):
                 text=True, capture_output=True, env=env, check=False,
             )
             self.assertNotEqual(result.returncode, 0)
+            self.assertFalse((Path(temp) / "gaara" / "reports").exists())
+
+
+    def test_refuses_to_save_when_a_report_fails_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            script = Path(__file__).parents[1] / "scripts" / "save_log_report.py"
+            env = {**os.environ, "XDG_STATE_HOME": temp}
+            bad = Path(temp) / "bad.json"
+            bad.write_text(json.dumps({
+                "schema_version": "1.2",
+                "scan": {"tool": "log_triage", "started_at": "2026-11-19T10:00:00Z",
+                         "finished_at": "2026-11-19T10:01:00Z",
+                         "sources": ["auth.log"], "limits": {}},
+                "findings": [{
+                    "id": "F-001", "title": "Invented finding", "impact": "unknown",
+                    "category": "detection/ssh-brute-force", "severity": "high",
+                    "confidence": "high",
+                    "evidence": [{"source": "auth.log", "locator": "lines 1-2"}],
+                    "recommendation": {"action": "investigate"},
+                }],
+                "summary": {"verdict": "attention",
+                            "counts": {"critical": 0, "high": 1, "medium": 0, "low": 0},
+                            "correlations": [], "not_observed": []},
+            }), encoding="utf-8")
+
+            result = subprocess.run(
+                [sys.executable, str(script), "--confirmed", "--report", str(bad)],
+                input="# summary\n", text=True, capture_output=True, env=env, check=False,
+            )
+            self.assertEqual(result.returncode, 3, result.stderr)
+            self.assertIn("origin", result.stderr)
             self.assertFalse((Path(temp) / "gaara" / "reports").exists())
 
 

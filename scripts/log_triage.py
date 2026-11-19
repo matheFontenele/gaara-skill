@@ -33,7 +33,8 @@ from pathlib import Path
 from typing import Any, Iterable
 from urllib.parse import unquote, unquote_plus
 
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "1.2"
+SCRIPT_ORIGIN = "script"
 TOOL = "log_triage"
 MAX_BYTES = 64 * 1024 * 1024
 MAX_LINE = 64 * 1024
@@ -705,6 +706,17 @@ def detect_injection(events: list[Event], web_events: list[Event]) -> list[dict[
 
 # ------------------------------------------------------------ orchestration
 
+def mark_origin(findings: list[dict[str, Any]]) -> None:
+    """Records that a finding came from deterministic code, not from the model.
+
+    Schema 1.2 makes `origin` mandatory: `script` is a scanner result, `inferred`
+    is agent reasoning. Only `script` findings may enter `summary.counts`, so a
+    hand-written finding cannot pass as an observed one.
+    """
+    for item in findings:
+        item.setdefault("origin", SCRIPT_ORIGIN)
+
+
 def build_result(paths: list[Path], events: list[Event], limits: dict[str, Any],
                  now: datetime, host: str, scan_id: str) -> dict[str, Any]:
     auth = [e for e in events if e.log_type == "auth"]
@@ -720,6 +732,7 @@ def build_result(paths: list[Path], events: list[Event], limits: dict[str, Any],
     findings.sort(key=lambda f: (SEVERITY_RANK[f["severity"]], CONFIDENCE_RANK[f["confidence"]], f["title"]))
     for index, item in enumerate(findings, 1):
         item["id"] = f"F-{index:03d}"
+    mark_origin(findings)
 
     counts = {level: 0 for level in ("critical", "high", "medium", "low")}
     for item in findings:
@@ -786,6 +799,8 @@ def validate(result: dict[str, Any]) -> list[str]:
             errors.append(f"{item.get('id')}: invalid severity")
         if item.get("confidence") not in CONFIDENCE_RANK:
             errors.append(f"{item.get('id')}: invalid confidence")
+        if item.get("origin") not in {"script", "inferred"}:
+            errors.append(f"{item.get('id')}: missing or invalid origin (schema 1.2)")
         if not item.get("evidence"):
             errors.append(f"{item.get('id')}: no evidence")
         for ev in item.get("evidence", []):
@@ -801,8 +816,9 @@ def validate(result: dict[str, Any]) -> list[str]:
         if rec.get("action") not in NO_APPROVAL_ACTIONS and not rec.get("rollback"):
             errors.append(f"{item.get('id')}: action without rollback")
     counts = result.get("summary", {}).get("counts", {})
-    if sum(counts.values()) != len(findings):
-        errors.append("counts do not match findings")
+    script_findings = [item for item in findings if item.get("origin") == SCRIPT_ORIGIN]
+    if sum(counts.values()) != len(script_findings):
+        errors.append("counts do not match script-origin findings")
     ids = {item.get("id") for item in findings}
     for corr in result.get("summary", {}).get("correlations", []):
         for ref in corr.get("findings", []):

@@ -1172,6 +1172,7 @@ class Auditor:
             for item in findings for source in {ev["source"] for ev in item["evidence"]}
             if source in self.artifacts
         }
+        triage.mark_origin(findings)
 
         result: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,

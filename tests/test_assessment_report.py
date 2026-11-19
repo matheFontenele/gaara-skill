@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import copy
 import io
 import json
 import sys
@@ -116,6 +117,90 @@ class AssessmentTests(unittest.TestCase):
                 code = ar.main(["--input", f"bad={Path(temp) / 'missing.json'}"])
             self.assertEqual(code, 2)
             self.assertIn("could not read", err.getvalue())
+
+
+class ProvenanceTests(unittest.TestCase):
+    """A finding written by the agent must not pass as a scanner observation."""
+
+    def source(self) -> dict:
+        payload = report("log_triage", "detection/ssh-brute-force", severity="high")
+        payload["schema_version"] = "1.2"
+        payload["findings"][0]["origin"] = "script"
+        return payload
+
+    def test_inferred_findings_stay_outside_the_severity_counts(self) -> None:
+        payload = self.source()
+        extra = copy.deepcopy(payload["findings"][0])
+        extra.update({
+            "id": "F-002",
+            "origin": "inferred",
+            "category": "detection/exfiltration-c2",
+            "title": "Possible outbound channel",
+            "severity": "critical",
+        })
+        payload["findings"].append(extra)
+
+        result = ar.build_assessment([("logs", payload)])
+        self.assertEqual(result["summary"]["unique_findings"], 1)
+        self.assertEqual(result["summary"]["unique_inferred"], 1)
+        self.assertEqual(result["summary"]["severity_counts"]["critical"], 0)
+        self.assertEqual(result["summary"]["provenance"]["inferred"], 1)
+
+        markdown = ar.render_markdown(result)
+        self.assertIn("Written by the agent, not by a scanner", markdown)
+        self.assertIn("Possible outbound channel", markdown)
+
+    def test_inferred_cve_does_not_enter_the_cve_count(self) -> None:
+        payload = self.source()
+        extra = copy.deepcopy(payload["findings"][0])
+        extra.update({
+            "id": "F-002",
+            "origin": "inferred",
+            "category": "cve/cve-2026-99999",
+            "title": "Maybe CVE-2026-99999",
+            "severity": "critical",
+        })
+        payload["findings"].append(extra)
+        result = ar.build_assessment([("logs", payload)])
+        self.assertEqual(result["summary"]["unique_cves"], 0)
+        self.assertEqual(result["summary"]["unique_advisories"], 0)
+        self.assertNotIn("CVE-2026-99999", ar.render_markdown(result).split("## Written by the agent")[0])
+
+    def test_agent_finding_cannot_carry_a_change_action(self) -> None:
+        payload = self.source()
+        extra = copy.deepcopy(payload["findings"][0])
+        extra.update({
+            "id": "F-002",
+            "origin": "inferred",
+            "title": "Agent suspicion",
+            "recommendation": {"action": "ban", "requires_approval": True,
+                               "rollback": "unban"},
+        })
+        payload["findings"].append(extra)
+        result = ar.build_assessment([("logs", payload)])
+        inferred = result["inferred_findings"][0]
+        self.assertEqual(inferred["priority"], "investigate")
+
+    def test_schema_1_2_finding_without_origin_is_refused(self) -> None:
+        payload = self.source()
+        payload["findings"][0].pop("origin")
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False,
+                                         encoding="utf-8") as handle:
+            json.dump(payload, handle)
+            name = handle.name
+        self.addCleanup(lambda: Path(name).unlink(missing_ok=True))
+        with self.assertRaises(ValueError) as caught:
+            ar.load_report(f"logs={name}")
+        self.assertIn("origin", str(caught.exception))
+
+    def test_legacy_report_declares_that_provenance_is_missing(self) -> None:
+        payload = self.source()
+        payload["schema_version"] = "1.1"
+        payload["findings"][0].pop("origin")
+        result = ar.build_assessment([("logs", payload)])
+        self.assertEqual(result["summary"]["unique_findings"], 1)
+        self.assertEqual(result["summary"]["provenance"]["reports_without_declared_origin"], ["logs"])
+        self.assertIn("do not declare the origin", result["summary"]["headline"])
 
 
 if __name__ == "__main__":

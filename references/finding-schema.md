@@ -1,6 +1,6 @@
 <!-- gaara-module
 id: finding-schema
-version: 2.0.0
+version: 3.0.0
 requires: []
 scripts: []
 -->
@@ -46,6 +46,7 @@ With a schema:
       "category": "detection/ssh-brute-force",
       "severity": "high",
       "confidence": "high",
+      "origin": "script",
       "mitre": ["T1110.001", "T1110.003"],
       "frameworks": [],
       "evidence": [
@@ -132,6 +133,7 @@ Optional field; when present, each `path` appears exactly once and the hash matc
 | `category` | string | From the closed list (§4) |
 | `severity` | enum | `critical` \| `high` \| `medium` \| `low` |
 | `confidence` | enum | `high` \| `medium` \| `low` |
+| `origin` | enum | `script` \| `inferred` — mandatory from 1.2 (see §3.2.1) |
 | `evidence` | array | **Minimum 1** item |
 | `impact` | string | What the attacker can achieve, in practice |
 | `recommendation.action` | enum | §5 |
@@ -140,6 +142,24 @@ Optional field; when present, each `path` appears exactly once and the hash matc
 | `not_observed` | array | Absences relevant to the decision |
 
 Optional: `mitre`, `frameworks`, `observations`, `recommendation.command/rollback/ttl_seconds/target`.
+
+#### 3.2.1 `origin` — who produced the finding
+
+`schema_version 1.2` makes the origin mandatory. It is the field that separates an observation from an opinion:
+
+| Value | Meaning | Enters `summary.counts` | May change the system |
+|---|---|---|---|
+| `script` | produced by a scanner over an artifact | Yes | Yes, with approval |
+| `inferred` | produced by the agent's reasoning | **No** | **No** — at most `investigate` |
+
+Rules:
+
+- A finding produced by a script is always `script`, even when the agent rewrote the title.
+- Anything the agent noticed by reasoning — a suspicion of exfiltration, a guess about an exposed port — is `inferred` and lives in its own section, outside the severity counts.
+- `inferred` never carries `ban`, `isolate`, `patch`, `migrate` or `rotate-credential`. The correct action is `investigate`: collect evidence first.
+- A report with zero `script` findings and several `inferred` ones is not an assessment; it is a hypothesis list. Label it as such.
+
+Without `origin`, a hand-written finding and a scanner result look identical in the report. That is the failure this field closes.
 
 ### 3.3 `evidence[]`
 
@@ -206,7 +226,7 @@ Rules:
 
 #### 3.4.2 Accepted versions
 
-`schema_version` `1.0` and `1.1` are valid. `1.1` is **additive**: it accepts the `supply-chain/` prefix in `category`, `coverage` in `summary` and `retrieved_at` in any API evidence. A `1.0` result remains valid and does not need to be migrated.
+`schema_version` `1.0`, `1.1` and `1.2` are valid. `1.1` is **additive**: it accepts the `supply-chain/` prefix in `category`, `coverage` in `summary` and `retrieved_at` in any API evidence. `1.2` adds the mandatory `findings[].origin`; `counts` covers only `script` findings. Older results remain valid and do not need to be migrated, but they declare no provenance and the summary must say so.
 
 #### 3.4.3 Verdict in a dependency audit
 
@@ -257,20 +277,35 @@ Hard rule: `requires_approval` is `true` for everything that is not `none`, `mon
 A result is accepted only if **all** of these are true:
 
 - [ ] `schema_version` present and supported
+- [ ] Every `finding` declares `origin` (`script` or `inferred`), and only `script` findings appear in `counts`
 - [ ] Every `finding` has ≥ 1 evidence item with a `locator`
 - [ ] `severity` and `confidence` within the enum
 - [ ] `category` within the closed list
 - [ ] `excerpt` ≤ 500 characters
 - [ ] No secret in any field (see `safe-operations.md` §10)
-- [ ] `counts` matches `findings`
+- [ ] `counts` matches the `script` findings, level by level
 - [ ] `correlations[].findings` references existing IDs
 - [ ] `source_type = advisory` has `url` and `retrieved_at`
 - [ ] Evidence with `source_type = api` has `url` and `retrieved_at`
 - [ ] `coverage.manifests_parsed + coverage.manifests_failed == coverage.manifests_found`
 - [ ] No CVE number cited without being in the evidence
 - [ ] An action that changes the system has `requires_approval: true` and `rollback`
+- [ ] An `inferred` finding carries no action that changes the system
 
 Validation failure = result discarded, not "fixed in the report".
+
+### 6.1 Mechanical validation
+
+The checklist above is executed by a script, not by memory:
+
+```bash
+python3 scripts/validate_report.py report.json
+python3 scripts/validate_report.py --input a.json --input b.json --json
+```
+
+Exit codes: `0` valid, `1` invalid, `2` usage or unreadable file. `save_log_report.py --report report.json` runs the same check and refuses to save when it fails.
+
+The validator is deliberately independent of the producer: it re-derives the taxonomy, the enums and the token comparison instead of importing the scanner's constants. A producer that stops complying is caught by validation, not by convention.
 
 ---
 

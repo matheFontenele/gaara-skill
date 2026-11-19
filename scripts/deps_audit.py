@@ -31,7 +31,7 @@ Exit codes:
     2  incorrect usage
     3  ran and found a high or critical finding
 
-Output contract: references/finding-schema.md (schema_version 1.1).
+Output contract: references/finding-schema.md (schema_version 1.2).
 """
 
 from __future__ import annotations
@@ -62,8 +62,9 @@ try:  # Python 3.11+
 except ModuleNotFoundError:  # pragma: no cover - older environment
     tomllib = None  # type: ignore[assignment]
 
-SCHEMA_VERSION = "1.1"
-GAARA_VERSION = "2.6.0"
+SCHEMA_VERSION = "1.2"
+SCRIPT_ORIGIN = "script"
+GAARA_VERSION = "3.1.0"
 TOOL = "deps_audit"
 USER_AGENT = f"gaara-deps-audit/{GAARA_VERSION} (+https://github.com/matheFontenele/gaara-skill)"
 EXCERPT_MAX = 500
@@ -1607,6 +1608,8 @@ def build_result(*, inventory: Inventory, hits: list[Hit], sources: list[SourceM
                                  CONFIDENCE_RANK[f["confidence"]], f["title"]))
     for index, item in enumerate(findings, 1):
         item["id"] = f"F-{index:03d}"
+    for item in findings:
+        item.setdefault("origin", SCRIPT_ORIGIN)
 
     counts = {level: 0 for level in ("critical", "high", "medium", "low")}
     for item in findings:
@@ -1693,8 +1696,9 @@ def build_result(*, inventory: Inventory, hits: list[Hit], sources: list[SourceM
 
 def validate(result: dict[str, Any]) -> list[str]:
     errors: list[str] = []
-    if result.get("schema_version") not in {"1.0", "1.1"}:
+    if result.get("schema_version") not in {"1.0", "1.1", "1.2"}:
         errors.append("unsupported schema_version")
+    require_origin = result.get("schema_version") == "1.2"
     findings = result.get("findings", [])
     if not isinstance(findings, list):
         return ["findings is not a list"]
@@ -1706,6 +1710,8 @@ def validate(result: dict[str, Any]) -> list[str]:
             errors.append(f"{item.get('id')}: invalid severity")
         if item.get("confidence") not in CONFIDENCE_RANK:
             errors.append(f"{item.get('id')}: invalid confidence")
+        if require_origin and item.get("origin") not in {"script", "inferred"}:
+            errors.append(f"{item.get('id')}: missing or invalid origin (schema 1.2)")
         if not item.get("evidence"):
             errors.append(f"{item.get('id')}: no evidence")
         for ev in item.get("evidence", []):
@@ -1726,7 +1732,11 @@ def validate(result: dict[str, Any]) -> list[str]:
         if rec.get("action") not in NO_APPROVAL_ACTIONS and not rec.get("rollback"):
             errors.append(f"{item.get('id')}: action without rollback")
     counts = result.get("summary", {}).get("counts", {})
-    if sum(counts.values()) != len(findings):
+    if require_origin:
+        script_findings = [item for item in findings if item.get("origin") == SCRIPT_ORIGIN]
+        if sum(counts.values()) != len(script_findings):
+            errors.append("counts do not match script-origin findings")
+    elif sum(counts.values()) != len(findings):
         errors.append("counts do not match findings")
     coverage = result.get("summary", {}).get("coverage")
     if isinstance(coverage, dict):
