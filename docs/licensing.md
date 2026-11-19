@@ -76,7 +76,7 @@ genuine, not so the seller can watch usage:
 
 ```bash
 python3 scripts/license_check.py buyer.json
-python3 scripts/license_check.py buyer.json --package gaara-3.2.0.tar.gz
+python3 scripts/license_check.py buyer.json --package gaara-3.2.1.tar.gz
 ```
 
 The license is a small JSON document signed over its own `payload`:
@@ -112,7 +112,7 @@ comes from a script:
 
 ```bash
 python3 scripts/package_build.py
-# dist/gaara-3.2.0.tar.gz  +  dist/gaara-3.2.0.tar.gz.sha256
+# dist/gaara-3.2.1.tar.gz  +  dist/gaara-3.2.1.tar.gz.sha256
 ```
 
 The version is read from `SKILL.md`, entries are sorted and the timestamp and
@@ -145,6 +145,12 @@ invoices and the refund mechanics. Policy:
 
 The marketplace's own policy applies on top; where it is stricter, it wins.
 
+The publishable version of this policy — and the terms of service and privacy
+policy Paddle requires — lives in [`legal/`](legal/). Those pages are drafts
+with every unknown value written as a marked `[[FIELD: ...]]` token, and
+`tests/test_legal_pages.py` fails if a page uses a field the index does not
+track.
+
 ## Update window
 
 Twelve months from purchase, covering fixes and new modules in the 3.x line.
@@ -159,8 +165,9 @@ Before the first sale, all of these must be true:
 
 - [ ] `LICENSE` reviewed by a lawyer; entity type, CNAE and export treatment
       confirmed with an accountant.
-- [ ] Paddle account approved, with product page, terms of service, privacy
-      policy and refund policy published.
+- [ ] Paddle account approved, and the terms of service, privacy policy and
+      refund policy in [`legal/`](legal/) published with every `[[FIELD: ...]]`
+      replaced. They are drafts until a lawyer has read them.
 - [ ] The listing describes the product as a defensive check with declared
       limits — never as a security certification (see
       [`marketplace-listing.md`](marketplace-listing.md)).

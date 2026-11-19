@@ -2,6 +2,17 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.2.1] — 2026-11-19
+
+### Added
+
+- **Legal pages under `docs/legal/`.** Terms of service, privacy policy and refund policy written to match what the software actually does: no telemetry, no license server, `--online` names OSV.dev as the only egress, zero findings is not a clean bill of health, and the licence file governs licence questions. Every unknown value is a `[[FIELD: ...]]` token recorded in one table, and a page that still holds a token must carry a `-draft` marker.
+- **`tests/test_legal_pages.py`.** 11 mechanical checks: every open field is tracked and every tracked field is used, prices and windows match `docs/licensing.md`, Paddle is named merchant of record, the `art. 49` statutory right survives the 14-day policy, no page promises a secure system, and no real email address or tax id is baked in.
+
+### Changed
+
+- `docs/licensing.md` points at `legal/` for the publishable policies and its pre-sale checklist requires the pages published before the first sale.
+
 ## [3.2.0] — 2026-11-19
 
 ### Added
