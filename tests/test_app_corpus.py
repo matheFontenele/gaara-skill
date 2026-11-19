@@ -121,7 +121,11 @@ class CleanCorpusTests(CorpusCase):
 
         self.assertEqual(report["findings"], [])
         self.assertEqual(report["summary"]["coverage"]["queried"], 0)
-        self.assertEqual(report["summary"]["coverage"]["manifests_parsed"], 1)
+        # The lockfile and the manifest beside it are both read: three resolved
+        # dependencies, and none of the ranges left over as unpinned.
+        self.assertEqual(report["summary"]["coverage"]["manifests_parsed"], 2)
+        self.assertEqual(report["summary"]["coverage"]["dependencies"], 3)
+        self.assertEqual(report["summary"]["coverage"]["dependencies_unpinned"], 0)
         gaps = " ".join(report["summary"]["coverage"]["not_evaluated"]).lower()
         self.assertIn("zero-days", gaps)
         self.assertIn("osv/nvd", gaps)

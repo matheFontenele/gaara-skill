@@ -64,7 +64,7 @@ except ModuleNotFoundError:  # pragma: no cover - older environment
 
 SCHEMA_VERSION = "1.2"
 SCRIPT_ORIGIN = "script"
-GAARA_VERSION = "3.2.4"
+GAARA_VERSION = "3.2.5"
 TOOL = "deps_audit"
 USER_AGENT = f"gaara-deps-audit/{GAARA_VERSION} (+https://github.com/matheFontenele/gaara-skill)"
 EXCERPT_MAX = 500
@@ -211,6 +211,7 @@ class Inventory:
     manifests: list[Manifest] = field(default_factory=list)
     unpinned: list[Package] = field(default_factory=list)
     docker_images: list[Package] = field(default_factory=list)
+    unresolved_manifests: list[str] = field(default_factory=list)
 
     def add(self, package: Package) -> None:
         if package.pinned and package.version:
@@ -373,6 +374,26 @@ def parse_composer_json(path: Path) -> list[Package]:
             line = locate_line(text, f'"{name}"')
             packages.append(Package("packagist", str(name), str(constraint), str(path),
                                     line, scope, False, "low"))
+    return packages
+
+
+def parse_package_json(path: Path) -> list[Package]:
+    text = _read(path)
+    data = json.loads(text)
+    packages: list[Package] = []
+    for section, scope in (("dependencies", "runtime"),
+                           ("optionalDependencies", "runtime"),
+                           ("devDependencies", "dev")):
+        block = data.get(section) or {}
+        if not isinstance(block, dict):
+            continue
+        for name, version in block.items():
+            local_prefixes = ("workspace:", "file:", "link:", "portal:")
+            if not isinstance(version, str) or version.startswith(local_prefixes):
+                continue
+            line = locate_line(text, f'"{name}"')
+            packages.append(Package("npm", str(name), version, str(path), line,
+                                    scope, False, "low"))
     return packages
 
 
@@ -722,6 +743,7 @@ def parse_dockerfile(path: Path) -> list[Package]:
 
 
 PARSERS: dict[str, tuple[str, Callable[[Path], list[Package]]]] = {
+    "package.json": ("package.json", parse_package_json),
     "composer.lock": ("composer.lock", parse_composer_lock),
     "composer.json": ("composer.json", parse_composer_json),
     "package-lock.json": ("package-lock.json", parse_package_lock),
@@ -741,6 +763,8 @@ PARSERS: dict[str, tuple[str, Callable[[Path], list[Package]]]] = {
     "Dockerfile": ("Dockerfile", parse_dockerfile),
 }
 
+UNRESOLVED_MANIFESTS = {"pyproject.toml", "Gemfile", "build.gradle", "build.gradle.kts", "setup.py"}
+
 
 def discover(root: Path, extra_ignore: Sequence[str], max_files: int) -> list[Path]:
     found: list[Path] = []
@@ -750,8 +774,9 @@ def discover(root: Path, extra_ignore: Sequence[str], max_files: int) -> list[Pa
                          and not d.startswith(".git"))
         for name in sorted(files):
             candidate = name
-            if candidate in PARSERS or (candidate.startswith("Dockerfile")
-                                        and candidate not in PARSERS):
+            if (candidate in PARSERS or candidate in UNRESOLVED_MANIFESTS
+                    or candidate.endswith(".csproj")
+                    or (candidate.startswith("Dockerfile") and candidate not in PARSERS)):
                 found.append(Path(current) / candidate)
                 if len(found) >= max_files:
                     return found
@@ -763,6 +788,9 @@ def build_inventory(root: Path, paths: Iterable[Path]) -> Inventory:
     seen: set[tuple[str, str, str, str]] = set()
     for path in paths:
         parser_entry = PARSERS.get(path.name)
+        if path.name in UNRESOLVED_MANIFESTS or path.name.endswith(".csproj"):
+            inventory.unresolved_manifests.append(_display(path, root))
+            continue
         if parser_entry is None and path.name.startswith("Dockerfile"):
             parser_entry = ("Dockerfile", parse_dockerfile)
         if parser_entry is None:
@@ -798,13 +826,13 @@ def build_inventory(root: Path, paths: Iterable[Path]) -> Inventory:
     locked = {
         (str(Path(p.source).parent), p.ecosystem, p.name.lower())
         for p in inventory.packages
-        if Path(p.source).name == "composer.lock"
+        if Path(p.source).name in {"composer.lock", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"}
     }
     if locked:
         inventory.unpinned = [
             p for p in inventory.unpinned
             if not (
-                Path(p.source).name == "composer.json"
+                Path(p.source).name in {"composer.json", "package.json"}
                 and (str(Path(p.source).parent), p.ecosystem, p.name.lower()) in locked
             )
         ]
@@ -1464,7 +1492,7 @@ def inventory_findings(inventory: Inventory, root: Path) -> list[dict[str, Any]]
             "not_observed": ["the dependencies of those manifests stayed out of the correlation"],
         })
 
-    if not inventory.manifests:
+    if not inventory.manifests and not inventory.unresolved_manifests:
         findings.append({
             "title": "No dependency manifest found",
             "category": "supply-chain/inventory-gap",
@@ -2268,6 +2296,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     ]
     if inventory.docker_images:
         not_evaluated.append("Docker image layers: no scanner (Trivy/Grype) in this version")
+    if inventory.unresolved_manifests:
+        counts: dict[str, int] = {}
+        for manifest in inventory.unresolved_manifests:
+            name = Path(manifest).name
+            counts[name] = counts.get(name, 0) + 1
+        listing = ", ".join(f"{name} ({count})" for name, count in sorted(counts.items()))
+        not_evaluated.append(f"manifests found but not read in this version: {listing} — their dependencies were not inventoried")
+    lock_names = {"package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"}
+    locked_dirs = {Path(m.path).parent for m in inventory.manifests
+                   if m.fmt in lock_names and m.parsed}
+    package_json_dirs = {Path(m.path).parent for m in inventory.manifests
+                         if m.fmt == "package.json" and m.parsed and m.packages
+                         and Path(m.path).parent not in locked_dirs}
+    for directory in sorted(package_json_dirs):
+        count = sum(1 for p in inventory.unpinned
+                    if Path(p.source).parent == directory and Path(p.source).name == "package.json")
+        if count:
+            not_evaluated.append(
+                f"no lockfile next to package.json: {count} declared ranges are not installed versions, "
+                "so no CVE correlation was performed for them")
     if any(p.ecosystem == "rpm" for p in inventory.packages):
         not_evaluated.append("RPM packages: OSV coverage is weak; consult the distribution advisory")
     if any(p.ecosystem == "docker" for p in inventory.packages):

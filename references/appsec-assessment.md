@@ -77,13 +77,15 @@ If the user already said this, do not ask again.
 python3 scripts/deps_audit.py /path/to/project --format md
 ```
 
-Reads `composer.lock`, `composer.json`, `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `requirements.txt`, `poetry.lock`, `Pipfile.lock`, `go.sum`, `Cargo.lock`, `Gemfile.lock`, `pom.xml`, `gradle.lockfile`, `packages.lock.json`, `Dockerfile` and, with `--os-packages`, `dpkg`/`rpm`.
+Reads `composer.lock`, `composer.json`, `package.json`, `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml`, `requirements.txt`, `poetry.lock`, `Pipfile.lock`, `go.sum`, `Cargo.lock`, `Gemfile.lock`, `pom.xml`, `gradle.lockfile`, `packages.lock.json`, `Dockerfile` and, with `--os-packages`, `dpkg`/`rpm`.
 
 What matters at this stage is not only the list: it is the **gap**.
 
 - Manifest present and not read → `supply-chain/inventory-gap`.
 - Dependency without a resolved version → `supply-chain/unpinned-dependency`.
-- When the sibling `composer.lock` exists, the ranges in `composer.json` are constraints, not unpinned dependencies; only the package the lock does not cover counts as a gap.
+- A `composer.json` or `package.json` without a sibling lockfile still inventories its declared ranges, but a range is not an installed version: nothing is queried for it, and the coverage says so per directory (`no lockfile next to package.json: N declared ranges…`). `dependencies: 0` with declared ranges present means "not resolved", never "nothing there".
+- A manifest this version has no parser for (`pyproject.toml`, `Gemfile`, `build.gradle(.kts)`, `setup.py`, `*.csproj`) is named in `not_evaluated` with a count. It is not a read manifest, so it neither counts in `manifests_found` nor produces an `inventory-gap` finding on its own.
+- When the sibling lockfile exists, the ranges in `composer.json` or `package.json` are constraints, not unpinned dependencies; only the package the lock does not cover counts as a gap.
 - No manifest at all → inventory does not exist, and the correct answer becomes "not assessed".
 
 ### 4.3 Correlate (network, on demand)

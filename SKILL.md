@@ -1,7 +1,7 @@
 ---
 name: gaara
 description: Defensive security copilot for Linux servers and web applications. Triages auth and web logs for brute force, credential stuffing, scanning, path traversal, exploitation attempts and API abuse; investigates possible compromise; runs guided incident response; audits legacy and end-of-life stacks (PHP 5 and other unpatched runtimes) for dangerous patterns and missing patches; inventories project dependencies and correlates them with known vulnerabilities (CVE via OSV/NVD, active exploitation via CISA KEV, priority via EPSS), mapping findings to OWASP Top 10:2025; recommends and verifies hardening for SSH, firewall, fail2ban, TLS, file permissions and secrets. Use when the user asks to analyze logs, investigate suspicious activity, check server security posture, respond to an incident, evaluate an emergency CVE, check whether a project has vulnerabilities, or harden a server. Also triggers on Portuguese requests about segurança, logs, invasão, vulnerabilidade, OWASP, CVE, hardening and vulnerabilidades.
-version: 3.2.4
+version: 3.2.5
 license: Commercial
 ---
 
@@ -99,7 +99,7 @@ A question about an EOL runtime in October 2026 **is** a question about PHP2Shel
 
 ### Limits
 
-`deps_audit.py` does not cover Docker layers, proprietary binaries, non-PHP code or unknown flaws. Declare those items as **not assessed**, never as safe. Do not conclude that no vulnerability exists without declaring coverage.
+`deps_audit.py` does not cover Docker layers, proprietary binaries, non-PHP code, manifests it has no parser for (`pyproject.toml`, `Gemfile`, `build.gradle`, `setup.py`, `*.csproj` — named in `not_evaluated`, not read) or unknown flaws. Declare those items as **not assessed**, never as safe. Do not conclude that no vulnerability exists without declaring coverage.
 
 `app_surface.py` reads source code, not a running app: a handler with no visible authentication check is a signal to confirm, not proof that the route is open, because middleware or the caller may enforce it. It recognizes the Next.js App Router only; for any other framework it reports that **no application check was performed** and returns verdict `stable` with that gap first.
 

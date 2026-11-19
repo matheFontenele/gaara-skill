@@ -4,7 +4,7 @@
 
 Most security tools hand you a wall of CVEs and a risk score. Gaara explains **what the problem is, how it could happen, what the impact is, and what to do first** — while keeping a strict read-only default and an explicit approval gate for any change.
 
-> **Version 3.2.4 — English edition.** Commercial license. Works with Claude Code, Codex, Cursor, OpenCode, Gemini CLI and any agent that supports `SKILL.md`.
+> **Version 3.2.5 — English edition.** Commercial license. Works with Claude Code, Codex, Cursor, OpenCode, Gemini CLI and any agent that supports `SKILL.md`.
 
 ---
 
@@ -47,25 +47,25 @@ On the Gaara listing, choose **Install skill → Auto-sync** for Claude Code, Cl
 **Direct download** gives you the whole skill as a `.tar.gz` whose name carries the version you bought. The download includes a `.sha256` beside it; check it first, then extract so that `SKILL.md` sits at the top of a folder named `gaara` inside your agent's skills directory:
 
 ```bash
-sha256sum -c gaara-3.2.4.tar.gz.sha256
+sha256sum -c gaara-3.2.5.tar.gz.sha256
 ```
 
 ```bash
 # Claude Code
 mkdir -p ~/.claude/skills/gaara
-tar -xzf gaara-3.2.4.tar.gz -C ~/.claude/skills/gaara --strip-components=1
+tar -xzf gaara-3.2.5.tar.gz -C ~/.claude/skills/gaara --strip-components=1
 
 # Codex
 mkdir -p ~/.codex/skills/gaara
-tar -xzf gaara-3.2.4.tar.gz -C ~/.codex/skills/gaara --strip-components=1
+tar -xzf gaara-3.2.5.tar.gz -C ~/.codex/skills/gaara --strip-components=1
 
 # Cursor
 mkdir -p ~/.cursor/skills/gaara
-tar -xzf gaara-3.2.4.tar.gz -C ~/.cursor/skills/gaara --strip-components=1
+tar -xzf gaara-3.2.5.tar.gz -C ~/.cursor/skills/gaara --strip-components=1
 
 # OpenCode
 mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara"
-tar -xzf gaara-3.2.4.tar.gz -C "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara" --strip-components=1
+tar -xzf gaara-3.2.5.tar.gz -C "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara" --strip-components=1
 ```
 
 `--strip-components=1` assumes the archive wraps everything in one top-level folder, as multi-file skills usually do. If yours extracts `SKILL.md` directly, drop the flag.

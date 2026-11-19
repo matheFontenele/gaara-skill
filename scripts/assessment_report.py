@@ -459,6 +459,8 @@ def _developer_tool_detail(report: dict[str, Any]) -> str:
     elif tool == "deps_audit":
         if coverage.get("dependencies"):
             parts.append(f"{coverage['dependencies']} dependencies")
+        elif coverage.get("dependencies_unpinned"):
+            parts.append(f"0 resolved dependencies, {coverage['dependencies_unpinned']} declared without a lockfile")
         if coverage.get("manifests_found") is not None:
             parts.append(f"{coverage.get('manifests_parsed', 0)}/"
                          f"{coverage['manifests_found']} dependency files")

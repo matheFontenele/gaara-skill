@@ -2,6 +2,19 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.2.5] — 2026-11-19
+
+### Fixed
+
+- **A committed `package.json` was invisible to the inventory.** `deps_audit.py` discovered only the file names it could parse, and it could parse the lockfiles — not the manifest. A Node project that commits `package.json` without a lockfile (the common case in repositories that install at build time) produced `dependencies: 0`, queried nothing, and the report read as *nothing to check*. The manifest is now a source of its own: `dependencies`, `optionalDependencies` and `devDependencies` are inventoried as declared ranges, exactly as `composer.json` already was. Ranges a sibling `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock` or `pnpm-lock.yaml` already resolved are not counted twice. `workspace:`, `file:`, `link:` and `portal:` values point at packages inside the repository, not at the registry, and are skipped instead of inflating the count.
+- **A committed private key printed its own body.** The rule matched only the `-----BEGIN … PRIVATE KEY-----` header, so the cited excerpt carried everything after it: for a key written on one line with escaped newlines, that was the base64 body and the END marker — the secret, copied into the report. The span now covers the block, and a block cut off before its END marker is redacted to the end of the line.
+
+### Changed
+
+- **A key's identity is its body, not its header.** Every RSA key shares the header, so a fingerprint taken from it merged unrelated keys into one finding. The fingerprint now comes from the base64 body, with escapes and whitespace normalized: the same key committed as `\r\n` in one file and as real newlines in another is one finding with every location, and two different keys are two findings. A PEM file whose body sits on the following lines is read forward (bounded) for that identity; the lookahead is never printed.
+- Coverage names the ranges that were never resolved: `no lockfile next to package.json: N declared ranges are not installed versions, so no CVE correlation was performed for them`, one line per directory. The developer summary prints `0 resolved dependencies, N declared without a lockfile` where it previously printed nothing at all.
+- **Manifests this version cannot read are named, not ignored.** `pyproject.toml`, `Gemfile`, `build.gradle`, `build.gradle.kts`, `setup.py` and `*.csproj` appear in `not_evaluated` with a count. They are not counted as parsed manifests, and a project holding only one of them no longer receives the "No dependency manifest found" finding: the honest statement is that a manifest was found and not read here.
+
 ## [3.2.4] — 2026-11-19
 
 ### Added

@@ -50,13 +50,18 @@ import log_triage as triage  # noqa: E402
 
 SCHEMA_VERSION = triage.SCHEMA_VERSION
 TOOL = "secrets_scan"
-GAARA_VERSION = "3.2.4"
+GAARA_VERSION = "3.2.5"
 TOOL_VERSION = "1.0.0"
 
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_FILES = 20000
 LINE_MAX = 8000
 EXCERPT_MAX = triage.EXCERPT_MAX
+# A PEM block keeps its body on the following lines. The lookahead only feeds
+# the fingerprint that decides whether two hits are the same secret; it is
+# never printed, and it is bounded so an unclosed block cannot swallow a file.
+KEY_BLOCK_LOOKAHEAD = 64
+KEY_BLOCK_MAX_CHARS = 16384
 MAX_FINDINGS = 200
 
 SKIP_DIRS = {
@@ -160,8 +165,17 @@ RULES: list[dict[str, Any]] = [
         "label": "private key block",
         "severity": "critical",
         "confidence": "high",
+        # The header alone is not the secret and not a fingerprint: two
+        # different keys share it. Match through the END marker so the span
+        # covers the body, and so `value` derives from the material itself.
+        # A key that was cut off has no END marker (this is how a truncated
+        # copy is committed), so the second alternative takes the rest of the
+        # line: the body is still redacted and still identifies the key.
         "pattern": re.compile(
-            r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----"),
+            r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----"
+            r"(?:.*?-----END (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----"
+            r"|.*)",
+            re.S),
         "impact": "Whoever holds this private key can impersonate the server or decrypt "
                   "traffic protected by it. Replacing the file is not enough: the key must be reissued.",
     },
@@ -392,11 +406,46 @@ def jwt_role(value: str) -> str | None:
     return role if isinstance(role, str) else None
 
 
+def private_key_identity(block: str) -> str:
+    """Normalizes a key block so one key matches across its encodings.
+
+    The same PEM material is written as `\\r\\n` escapes in one file and real
+    newlines in another. Only the base64 body identifies the key, so the
+    markers, the whitespace and the escapes are removed before hashing.
+    """
+    body = re.sub(r"-----BEGIN[^-]*-----|-----END[^-]*-----", " ", block)
+    body = re.sub(r"\\[nrt]", "", body)
+    body = re.sub(r"[^A-Za-z0-9+/=]", "", body)
+    return body or block
+
+
+def read_key_block(lines: Sequence[str], start: int, first: str) -> str:
+    """Returns key material for the fingerprint, never for display.
+
+    A PEM file puts the body on the following lines, so a header-only match
+    would give every key of that type the same fingerprint and merge two
+    different keys into one finding. The lookahead stops at the END marker or
+    after a bounded number of lines and characters.
+    """
+    if "-----END" in first:
+        return first
+    parts = [first]
+    total = len(first)
+    for raw in lines[start + 1:start + 1 + KEY_BLOCK_LOOKAHEAD]:
+        parts.append(raw)
+        total += len(raw)
+        if "-----END" in raw or total >= KEY_BLOCK_MAX_CHARS:
+            break
+    return "\n".join(parts)
+
+
 def scan_text(path: Path, text: str, hits: dict[tuple[str, str], Hit],
               *, example: bool) -> dict[str, int]:
     """Matches one file. Returns counters used for the coverage block."""
     stats = {"lines": 0, "jwt_public": 0, "jwt_service": 0}
-    for number, raw in enumerate(text.splitlines(), 1):
+    parsed_lines = text.splitlines()
+    for index, raw in enumerate(parsed_lines):
+        number = index + 1
         if number > 200_000:
             break
         line = raw[:LINE_MAX]
@@ -409,6 +458,9 @@ def scan_text(path: Path, text: str, hits: dict[tuple[str, str], Hit],
                     continue
                 if rule["rule"] == "google-api-key" and not looks_random(value):
                     continue
+                if rule["rule"] == "private-key-block":
+                    value = private_key_identity(
+                        read_key_block(parsed_lines, index, value))
                 excerpt = redact_span(line, match.start(), match.end(), rule["label"])
                 hit = Hit(rule=rule["rule"], label=rule["label"], severity=rule["severity"],
                           confidence=rule["confidence"], path=path, line=number,

@@ -132,7 +132,7 @@ docker exec <container> php -v
 
 **Do not forget:** staging environments, cron, queue workers, internal APIs, appliances with embedded PHP (panels, NAS, cameras), and the developer laptop running the same stack.
 
-`deps_audit.py` only sees what is in the lockfile. If the deployment does not use the lockfile, compare with what is running: `composer show` / `npm ls --depth=0` on the host, or the version inside the container.
+`deps_audit.py` correlates CVEs only for what a lockfile resolved. A declared range in `composer.json` or `package.json` without a lockfile beside it is counted and reported as unresolved, never checked. If the deployment does not use the lockfile, compare with what is running: `composer show` / `npm ls --depth=0` on the host, or the version inside the container.
 
 ### 4.1 Inventory worksheet
 

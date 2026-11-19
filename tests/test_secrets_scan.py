@@ -88,6 +88,74 @@ class DetectionTests(RepoCase):
         self.assertEqual(completed.returncode, 3)
         self.assertEqual(payload["summary"]["counts"]["critical"], 1)
 
+    def test_private_key_body_is_never_printed(self) -> None:
+        """A PEM header alone is not the secret, and printing the body is a leak.
+
+        Keys written inside source are one line with escaped newlines, so a
+        header-only match left the base64 body — and the END marker — in the
+        cited excerpt. The span has to cover the block.
+        """
+        body = ("MIICXAIBAAKBgQDNwqLEe9wgTXCbC7+RPdDbBbeqjdbs4kOPOIGzqLpXvJXlxxW8"
+                "iMz0EaM4BKUqYsIa+ndv3NAn2RxCd5ubVdJJcX43zO6Ko0TFEZx")
+        tail = "Zxaw0LgmuEvgU5dycq8N7JxjTubX0MIRR+G9fmDBBl8="
+        key = (f"-----BEGIN RSA PRIVATE KEY-----\\r\\n{body}\\r\\n"
+               f"-----END RSA PRIVATE KEY-----")
+        self.write("lib/insecurity.ts", f"const privateKey = '{key}'\n")
+        completed, payload = self.run_scan()
+
+        self.assertEqual(completed.returncode, 3)
+        excerpt = payload["findings"][0]["evidence"][0]["excerpt"]
+        self.assertIn("[REDACTED:private key block]", excerpt)
+        self.assertNotIn("PRIVATE KEY", excerpt)
+        self.assertNotIn(body[:32], excerpt)
+        self.assertNotIn(tail, completed.stdout)
+
+    def test_two_different_keys_are_two_findings(self) -> None:
+        """The header is shared by every RSA key; the fingerprint must not be."""
+        first = "-----BEGIN RSA PRIVATE KEY-----\\nAAAABBBBCCCCDDDD\\n-----END RSA PRIVATE KEY-----"
+        second = "-----BEGIN RSA PRIVATE KEY-----\\nEEEEFFFFGGGGHHHH\\n-----END RSA PRIVATE KEY-----"
+        self.write("a.ts", f"const k = '{first}'\n")
+        self.write("b.ts", f"const k = '{second}'\n")
+        _, payload = self.run_scan()
+        keys = [f for f in payload["findings"] if f["title"] == "Committed private key block"]
+        self.assertEqual(len(keys), 2)
+
+    def test_truncated_key_does_not_print_what_follows(self) -> None:
+        """A key cut off before its END marker is still a key, still redacted."""
+        self.write("lib/truncated.ts",
+                   "const k = '-----BEGIN RSA PRIVATE KEY-----\\r\\nSECRETBODY0123456789'\n")
+        self.write("lib/other.ts",
+                   "const k = '-----BEGIN RSA PRIVATE KEY-----\\r\\nDIFFERENTBODY9876'\n")
+        completed, payload = self.run_scan()
+        self.assertEqual(completed.returncode, 3, completed.stderr)
+        keys = [f for f in payload["findings"] if f["title"] == "Committed private key block"]
+        self.assertEqual(len(keys), 2)
+        for finding in keys:
+            excerpt = finding["evidence"][0]["excerpt"]
+            self.assertIn("[REDACTED:private key block]", excerpt)
+            self.assertNotIn("BODY", excerpt)
+        self.assertNotIn("SECRETBODY", completed.stdout)
+        self.assertNotIn("DIFFERENTBODY", completed.stdout)
+
+    def test_multiline_keys_are_told_apart_by_their_body(self) -> None:
+        """A PEM body lives on the next lines; the header is not the identity."""
+        self.write("keys/first.pem",
+                   "-----BEGIN RSA PRIVATE KEY-----\nAAAABBBBCCCCDDDD\nEEEEFFFFGGGGHHHH\n")
+        self.write("keys/second.pem",
+                   "-----BEGIN RSA PRIVATE KEY-----\nIIIIJJJJKKKKLLLL\nMMMMNNNNOOOOPPPP\n")
+        _, payload = self.run_scan()
+        keys = [f for f in payload["findings"] if f["title"] == "Committed private key block"]
+        self.assertEqual(len(keys), 2)
+
+    def test_the_same_multiline_key_twice_is_one_finding(self) -> None:
+        block = "-----BEGIN RSA PRIVATE KEY-----\nAAAABBBBCCCCDDDD\nEEEEFFFFGGGGHHHH\n"
+        self.write("keys/one.pem", block)
+        self.write("backup/two.pem", block)
+        _, payload = self.run_scan()
+        keys = [f for f in payload["findings"] if f["title"] == "Committed private key block"]
+        self.assertEqual(len(keys), 1)
+        self.assertEqual(keys[0]["observations"]["occurrences"], 2)
+
     def test_same_secret_twice_is_one_finding_with_two_locations(self) -> None:
         self.write("a.js", f"'{AWS_KEY}'\n")
         self.write("b.js", f"'{AWS_KEY}'\n")

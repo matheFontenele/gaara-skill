@@ -161,7 +161,7 @@ Avoid screenshots with real IPs, hostnames, tokens or customer data. Use documen
 - [ ] Skill imported and a version published from the repository.
 - [ ] Purchase flow tested end to end on a clean machine: checkout → download → install → new session.
 - [ ] Smoke test in at least two agents (Claude Code/Codex/OpenCode).
-- [ ] Version `v3.2.4` published in the listing and the tag pushed.
+- [ ] Version `v3.2.5` published in the listing and the tag pushed.
 - [ ] Seller account and Stripe Connect verified.
 - [ ] Price, license and refund policy set.
 - [ ] About, features, use cases and FAQ pasted from this deck.
