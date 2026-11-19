@@ -52,7 +52,7 @@ import log_triage as triage  # noqa: E402
 
 SCHEMA_VERSION = triage.SCHEMA_VERSION
 TOOL = "secrets_scan"
-GAARA_VERSION = "3.3.0"
+GAARA_VERSION = "3.4.0"
 TOOL_VERSION = "1.0.0"
 
 MAX_FILE_BYTES = 2 * 1024 * 1024
@@ -72,7 +72,9 @@ SKIP_DIRS = {
     "coverage", "target", "site-packages", "venv", "env", ".tox", ".mypy_cache",
     ".pytest_cache", ".ruff_cache",
 }
-TEST_DIRS = {"test", "tests", "__tests__", "spec", "specs", "fixtures", "testdata", "__fixtures__"}
+TEST_DIRS = {"test", "tests", "__tests__", "spec", "specs", "fixtures", "testdata", "__fixtures__", "e2e", "cypress"}
+EXAMPLE_DIRS = {"examples", "example", "samples", "sample", "demos"}
+DOC_SUFFIXES = {".md", ".mdx", ".mdoc", ".rst", ".txt"}
 TEST_FILE_RE = re.compile(r"(?:^test_.*|.*_test\.\w+|.*\.test\.\w+|.*\.spec\.\w+)$", re.IGNORECASE)
 EXAMPLE_FILE_RE = re.compile(
     r"(?:^\.?env\.(?:example|sample|template|dist|defaults)$"
@@ -163,6 +165,12 @@ RULES: list[dict[str, Any]] = [
                 "check the key restrictions in the Google Cloud console before treating this as a leak.",
     },
     {
+        "rule": "supabase-secret-key", "label": "Supabase secret key",
+        "severity": "high", "confidence": "high",
+        "pattern": re.compile(r"\bsb_secret_[A-Za-z0-9_-]{16,}\b"),
+        "impact": "This key grants server-side access to the Supabase project.",
+    },
+    {
         "rule": "private-key-block",
         "label": "private key block",
         "severity": "critical",
@@ -203,7 +211,9 @@ JWT_RE = re.compile(r"\beyJ[0-9A-Za-z_-]{8,}\.[0-9A-Za-z_-]{8,}\.[0-9A-Za-z_-]{8
 PLACEHOLDER_RE = re.compile(
     r"(?i)(?:changeme|change[-_ ]?me|your[-_ ]|example|placeholder|dummy|sample"
     r"|fake|redacted|todo|fixme|insert[-_ ]?here|not[-_ ]?a[-_ ]?real"
-    r"|lorem|xxxx|<[^>]*>|\$\{|\$\(|%\(|process\.env|os\.environ|getenv)")
+    r"|lorem|xxxx|<[^>]*>|\$\{|\$\(|%\(|process\.env|os\.environ|getenv"
+    r"|env\s*\(|\[[A-Za-z][^\]]*\]|\{[a-z][a-z0-9_.-]*\})")
+SUPABASE_PUBLIC_KEY_RE = re.compile(r"\bsb_publishable_[A-Za-z0-9_-]{16,}\b")
 REFERENCE_RE = re.compile(r"(?i)^(?:ref|key|token|value|secret|password|passwd|pwd)$")
 TRIVIAL_VALUES = {"none", "null", "true", "false", "undefined", "secret", "password", "passwd",
                   "changeme", "test", "admin", "root", "123456", "12345678"}
@@ -367,13 +377,19 @@ def is_test_path(path: Path, root: Path) -> bool:
     return bool(TEST_FILE_RE.match(path.name))
 
 
-def is_example_path(path: Path) -> bool:
-    return bool(EXAMPLE_FILE_RE.match(path.name)) or path.suffix in {".md", ".rst", ".txt"}
+def is_example_path(path: Path, root: Path) -> bool:
+    try:
+        parts = path.relative_to(root).parts
+    except ValueError:
+        parts = path.parts
+    return (any(part.lower() in EXAMPLE_DIRS for part in parts[:-1])
+            or bool(EXAMPLE_FILE_RE.match(path.name))
+            or path.suffix.lower() in DOC_SUFFIXES)
 
 
 def select_files(root: Path, *, all_files: bool, include_tests: bool,
                  include_examples: bool, excludes: Sequence[str],
-                 max_files: int) -> tuple[list[Path], list[Path], set[str] | None, list[str]]:
+                  max_files: int) -> tuple[list[Path], list[Path], set[str] | None, list[str], int, int]:
     git_view = None if all_files else git_files(root)
     tracked_names: set[str] | None = None
     if git_view is None:
@@ -383,6 +399,8 @@ def select_files(root: Path, *, all_files: bool, include_tests: bool,
     selected: list[Path] = []
     skipped: list[Path] = []
     notes: list[str] = []
+    skipped_tests = 0
+    skipped_examples = 0
     for path in candidates:
         if len(selected) >= max_files:
             notes.append(f"file limit reached at {max_files}: the remaining files were not read")
@@ -403,15 +421,17 @@ def select_files(root: Path, *, all_files: bool, include_tests: bool,
                 continue
         if not include_tests and is_test_path(path, root):
             skipped.append(path)
+            skipped_tests += 1
             continue
-        if not include_examples and is_example_path(path):
+        if not include_examples and is_example_path(path, root):
             skipped.append(path)
+            skipped_examples += 1
             continue
         if SKIP_FILE_RE.match(path.name):
             skipped.append(path)
             continue
         selected.append(path)
-    return selected, skipped, tracked_names, notes
+    return selected, skipped, tracked_names, notes, skipped_tests, skipped_examples
 
 
 # ---------------------------------------------------------------- detection
@@ -443,19 +463,44 @@ class Hit:
         return self.rule, fingerprint(self.value)
 
 
-def jwt_role(value: str) -> str | None:
-    """Reads the role claim of a JWT without validating it. Supabase uses it."""
+def jwt_claims(value: str) -> tuple[str | None, str | None]:
+    """Reads role and issuer claims without validating the JWT."""
     parts = value.split(".")
     if len(parts) != 3:
-        return None
+        return None, None
     payload = parts[1] + "=" * (-len(parts[1]) % 4)
     try:
         raw = base64.urlsafe_b64decode(payload.encode("ascii"))
         data = json.loads(raw.decode("utf-8", "replace"))
     except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
-        return None
+        return None, None
     role = data.get("role") if isinstance(data, dict) else None
-    return role if isinstance(role, str) else None
+    issuer = data.get("iss") if isinstance(data, dict) else None
+    return (role if isinstance(role, str) else None,
+            issuer if isinstance(issuer, str) else None)
+
+
+def jwt_role(value: str) -> str | None:
+    return jwt_claims(value)[0]
+
+
+def plausible_key_body(block: str) -> bool:
+    """Reject marker-only and prose matches while retaining real PEM material."""
+    lines = block.replace("\\r", "\n").replace("\\n", "\n").splitlines()
+    marker = re.compile(r"-----BEGIN .*?PRIVATE KEY(?: BLOCK)?-----")
+    marker_index = next((i for i, line in enumerate(lines) if marker.search(line)), None)
+    if marker_index is None:
+        return False
+    same_line = marker.sub("", lines[marker_index])
+    if len(re.sub(r"[^A-Za-z0-9+/=]", "", same_line)) >= 64:
+        return True
+    for line in lines[marker_index + 1:]:
+        if "-----END" in line:
+            break
+        body = line.strip().strip("'\",;`")
+        if body and len(body) >= 16 and re.fullmatch(r"[A-Za-z0-9+/=]+", body):
+            return True
+    return False
 
 
 def private_key_identity(block: str) -> str:
@@ -502,6 +547,8 @@ def scan_text(path: Path, text: str, hits: dict[tuple[str, str], Hit],
             break
         line = raw[:LINE_MAX]
         stats["lines"] += 1
+        for public_match in SUPABASE_PUBLIC_KEY_RE.finditer(line):
+            stats["jwt_public"] += 1
 
         for rule in RULES:
             for match in rule["pattern"].finditer(line):
@@ -514,8 +561,10 @@ def scan_text(path: Path, text: str, hits: dict[tuple[str, str], Hit],
                 if rule["rule"] == "google-api-key" and not looks_random(value):
                     continue
                 if rule["rule"] == "private-key-block":
-                    value = private_key_identity(
-                        read_key_block(parsed_lines, index, value))
+                    block = read_key_block(parsed_lines, index, value)
+                    if not plausible_key_body(block):
+                        continue
+                    value = private_key_identity(block)
                 excerpt = redact_span(line, match.start(), match.end(), rule["label"])
                 hit = Hit(rule=rule["rule"], label=rule["label"], severity=rule["severity"],
                           confidence=rule["confidence"], path=path, line=number,
@@ -525,23 +574,31 @@ def scan_text(path: Path, text: str, hits: dict[tuple[str, str], Hit],
 
         for match in JWT_RE.finditer(line):
             value = match.group(0)
-            role = jwt_role(value)
+            role, issuer = jwt_claims(value)
             if role == "anon":
                 stats["jwt_public"] += 1
                 continue
             if role != "service_role":
                 continue
             stats["jwt_service"] += 1
+            demo = issuer == "supabase-demo"
             excerpt = redact_span(line, match.start(), match.end(), "Supabase service_role key")
             hit = Hit(rule="supabase-service-role", label="Supabase service_role key",
-                      severity="high", confidence="medium", path=path, line=number,
+                      severity="low" if demo or example else "high",
+                      confidence="high" if demo else "medium", path=path, line=number,
                       column=match.start() + 1, excerpt=excerpt, value=value,
-                      note="service_role bypasses row level security. In a server-only .env "
-                           "this is expected; in code that ships to the browser it is a leak.")
+                       note=("This is the demo key published in the Supabase documentation: it only works "
+                             "against a local stack that uses the default demo secret." if demo else
+                             "service_role bypasses row level security. In a server-only .env "
+                             "this is expected; in code that ships to the browser it is a leak."))
             _register(hits, hit)
 
         for match in GENERIC_ASSIGN_RE.finditer(line):
             value = match.group(2)
+            if value.startswith(("sb_publishable_", "sb_secret_")):
+                continue
+            if re.fullmatch(r"[a-z][a-z0-9_]*", value):
+                continue
             if not looks_random(value):
                 continue
             excerpt = redact_span(line, match.start(2), match.end(2), match.group(1))
@@ -559,7 +616,7 @@ def scan_text(path: Path, text: str, hits: dict[tuple[str, str], Hit],
                 if hit.path == path:
                     hit.severity = "low"
                     hit.confidence = "low"
-                    hit.note = (hit.note or "") + " Found in an example or documentation file."
+                    hit.note = (hit.note or "") + " Found in test, example or documentation scope."
     return stats
 
 
@@ -706,7 +763,8 @@ IMPACTS.update(RULE_IMPACT)
 
 
 def build_result(*, root: Path, findings: list[dict[str, Any]], scanned: int,
-                 skipped: int, bytes_read: int, tracked: bool, include_tests: bool,
+                 skipped: int, files_skipped_tests: int, files_skipped_examples: int,
+                 bytes_read: int, tracked: bool, include_tests: bool,
                  include_examples: bool, notes: list[str], limits: dict[str, Any],
                  now: datetime, host: str, scan_id: str, jwt_public: int) -> dict[str, Any]:
     findings = sorted(findings, key=lambda f: (SEVERITY_RANK[f["severity"]],
@@ -727,16 +785,22 @@ def build_result(*, root: Path, findings: list[dict[str, Any]], scanned: int,
         "no provider was contacted: whether a credential is still active was not verified",
         "absence of a match is not proof that no secret is committed",
     ]
-    if not include_tests:
-        not_evaluated.append("test and fixture files were skipped by default (--include-tests to read them)")
-    if not include_examples:
-        not_evaluated.append("example, sample and documentation files were skipped by default")
+    if files_skipped_tests:
+        not_evaluated.append(
+            f"{files_skipped_tests} test and fixture files were not read "
+            "(--include-tests to read them)")
+    if files_skipped_examples:
+        not_evaluated.append(
+            f"{files_skipped_examples} documentation, example and sample files were not read "
+            "(--include-examples to read them); anything committed there is already public, "
+            "so read them with that flag before concluding that nothing leaked")
     if not tracked:
         not_evaluated.append("git was not available or the directory is not a repository: "
                              "every reachable file was walked instead of tracked files only")
     if jwt_public:
         not_evaluated.append(
-            f"{jwt_public} Supabase anon key(s) were ignored on purpose: this key is public by design")
+            f"{jwt_public} Supabase anon and publishable key(s) were ignored on purpose: "
+            "these keys are public by design")
     not_evaluated.extend(notes)
 
     return {
@@ -765,6 +829,8 @@ def build_result(*, root: Path, findings: list[dict[str, Any]], scanned: int,
             "coverage": {
                 "files_scanned": scanned,
                 "files_skipped": skipped,
+                "files_skipped_tests": files_skipped_tests,
+                "files_skipped_examples": files_skipped_examples,
                 "bytes_read": bytes_read,
                 "tracked_only": tracked,
                 "git_history_scanned": False,
@@ -891,7 +957,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "line_max": LINE_MAX,
     }
 
-    selected, skipped, tracked_names, notes = select_files(
+    selected, skipped, tracked_names, notes, skipped_tests, skipped_examples = select_files(
         root, all_files=args.all_files, include_tests=args.include_tests,
         include_examples=args.include_examples, excludes=args.exclude,
         max_files=args.max_files,
@@ -923,7 +989,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         except ValueError:
             relative = path
         stats = scan_text(relative, text, hits,
-                          example=bool(EXAMPLE_FILE_RE.match(path.name)))
+                          example=is_example_path(path, root) or is_test_path(path, root))
         jwt_public += stats["jwt_public"]
         bytes_read += len(raw)
         scanned += 1
@@ -934,7 +1000,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if len(hits) > MAX_FINDINGS:
         notes.append(f"finding list truncated at {MAX_FINDINGS}")
     result = build_result(root=root, findings=findings, scanned=scanned,
-                          skipped=len(skipped), bytes_read=bytes_read,
+                          skipped=len(skipped), files_skipped_tests=skipped_tests,
+                          files_skipped_examples=skipped_examples, bytes_read=bytes_read,
                           tracked=tracked_names is not None,
                           include_tests=args.include_tests,
                           include_examples=args.include_examples, notes=notes,

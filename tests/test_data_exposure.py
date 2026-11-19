@@ -69,6 +69,33 @@ class DataCase(unittest.TestCase):
 
 
 class RlsTests(DataCase):
+    def test_internal_schema_is_counted_but_not_reported(self) -> None:
+        self.supabase()
+        self.write("schema.sql", "create table auth.users (id uuid);\n"
+                   "create table app.chat_messages (id uuid);\n")
+        _, payload = self.run_scan()
+        coverage = payload["summary"]["coverage"]
+        self.assertEqual(coverage["internal_schema_tables"], 1)
+        self.assertEqual(coverage["tables_without_rls"], 1)
+        titles = [item["title"] for item in payload["findings"]]
+        self.assertTrue(any("app.chat_messages" in title for title in titles))
+        self.assertFalse(any("auth.users" in title for title in titles))
+
+    def test_quoted_sql_identifiers_and_dynamic_names(self) -> None:
+        self.supabase()
+        self.write("supabase/migrations/001.sql",
+                   'create table if not exists "public"."profiles" (id uuid);\n'
+                   'alter table "public"."profiles" enable row level security;\n'
+                   'create table if not exists app."chats_%1$s" (id uuid);\n'
+                   'create table if not exists "Profiles" (id uuid);\n'
+                   'create policy "p" on "public"."profiles" for select to anon using (true);\n')
+        _, payload = self.run_scan()
+        coverage = payload["summary"]["coverage"]
+        self.assertEqual(coverage["tables_created"], 2)
+        self.assertEqual(coverage["tables_without_rls"], 0)
+        self.assertEqual(coverage["dynamic_table_names"], 1)
+        self.assertTrue(any("anonymous public" in item["title"] for item in payload["findings"]))
+
     def test_table_without_rls_is_high(self) -> None:
         self.supabase()
         self.write("supabase/migrations/001_init.sql", TABLE_NO_RLS)
@@ -167,6 +194,16 @@ class ClientKeyTests(DataCase):
 
 
 class ScopeTests(DataCase):
+    def test_test_directory_findings_are_downgraded_only_when_included(self) -> None:
+        self.supabase()
+        self.write("test/migrations/001.sql", "create table test_records (id uuid);\n")
+        _, excluded = self.run_scan()
+        self.assertEqual(excluded["findings"], [])
+        _, included = self.run_scan("--include-tests")
+        finding = included["findings"][0]
+        self.assertEqual(finding["severity"], "low")
+        self.assertIn("outside the application scope", finding["false_positive_notes"])
+
     def test_plain_postgres_without_supabase_is_not_evaluated(self) -> None:
         self.write("schema.sql", "create table users (id serial primary key);\n")
         completed, payload = self.run_scan()

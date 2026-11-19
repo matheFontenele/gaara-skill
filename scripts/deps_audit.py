@@ -64,7 +64,7 @@ except ModuleNotFoundError:  # pragma: no cover - older environment
 
 SCHEMA_VERSION = "1.2"
 SCRIPT_ORIGIN = "script"
-GAARA_VERSION = "3.3.0"
+GAARA_VERSION = "3.4.0"
 TOOL = "deps_audit"
 USER_AGENT = f"gaara-deps-audit/{GAARA_VERSION} (+https://github.com/matheFontenele/gaara-skill)"
 EXCERPT_MAX = 500
@@ -213,6 +213,7 @@ class Inventory:
     docker_images: list[Package] = field(default_factory=list)
     unresolved_manifests: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    ranges_resolved_by_workspace_lock: int = 0
 
     def add(self, package: Package) -> None:
         if package.pinned and package.version:
@@ -482,6 +483,42 @@ def parse_pnpm_lock(path: Path) -> list[Package]:
             packages.append(Package("npm", match.group("name"), match.group("version"),
                                     str(path), number, "runtime", True, "high"))
     return packages
+
+
+def parse_pnpm_importers(path: Path) -> dict[str, set[str]]:
+    """Read resolved dependency names per pnpm workspace importer."""
+    importers: dict[str, set[str]] = {}
+    active = False
+    project: str | None = None
+    section = False
+    dependency: str | None = None
+    for raw in _read(path).splitlines():
+        if raw == "importers:":
+            active = True
+            continue
+        if not active:
+            continue
+        if raw and not raw.startswith(" "):
+            break
+        match = re.match(r"^ {2}([^ :][^:]*):\s*$", raw)
+        if match:
+            project = match.group(1).strip().strip("'\"")
+            importers.setdefault(project, set())
+            section = False
+            continue
+        match = re.match(r"^ {4}([^ :][^:]*):\s*$", raw)
+        if match:
+            section = match.group(1) in {"dependencies", "devDependencies", "optionalDependencies"}
+            continue
+        match = re.match(r"^ {6}('?[^:']+'?|[^:]+):\s*$", raw)
+        if match and project is not None and section:
+            dependency = match.group(1).strip().strip("'\"")
+            continue
+        match = re.match(r"^ {8}version:\s*['\"]?([^'\"\s]+)", raw)
+        if match and project is not None and section and dependency and match.group(1):
+            importers[project].add(dependency)
+            dependency = None
+    return importers
 
 
 _REQ_PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*===?\s*([^\s;#]+)")
@@ -831,10 +868,42 @@ PARSERS: dict[str, tuple[str, Callable[[Path], list[Package]]]] = {
 UNRESOLVED_MANIFESTS = {"pyproject.toml", "Gemfile", "build.gradle", "build.gradle.kts", "setup.py"}
 
 
-def discover(root: Path, extra_ignore: Sequence[str], max_files: int) -> list[Path]:
+EXAMPLE_DIRS = {"examples", "example", "samples", "sample", "demos"}
+TEST_DIRS = {"test", "tests", "__tests__", "spec", "specs", "e2e", "cypress", "fixtures", "testdata"}
+
+
+def out_of_scope_source(source: str) -> bool:
+    """Whether a manifest belongs to an explicitly excluded project area."""
+    return any(part.lower() in EXAMPLE_DIRS or part.lower() in TEST_DIRS
+               for part in Path(source).parts[:-1])
+
+
+def discover(root: Path, extra_ignore: Sequence[str], max_files: int,
+             include_examples: bool = False, include_tests: bool = False
+             ) -> tuple[list[Path], int, int]:
     found: list[Path] = []
+    skipped_examples = 0
+    skipped_tests = 0
     ignore = set(extra_ignore)
     for current, dirs, files in os.walk(root):
+        relative_parts = Path(current).relative_to(root).parts
+        example_path = any(part.lower() in EXAMPLE_DIRS for part in relative_parts)
+        test_path = any(part.lower() in TEST_DIRS for part in relative_parts)
+        excluded = ((not include_examples and example_path)
+                    or (not include_tests and test_path))
+        if excluded:
+            count = 0
+            for _subdir, _subdirs, subtree_files in os.walk(current):
+                _subdirs[:] = [d for d in _subdirs if d not in PRUNE_DIRS and d not in ignore
+                               and not d.startswith(".git")]
+                count += sum(1 for name in subtree_files if name in PARSERS
+                             or (name.startswith("Dockerfile") and name not in PARSERS))
+            if not include_examples and example_path:
+                skipped_examples += count
+            elif not include_tests and test_path:
+                skipped_tests += count
+            dirs[:] = []
+            continue
         dirs[:] = sorted(d for d in dirs if d not in PRUNE_DIRS and d not in ignore
                          and not d.startswith(".git"))
         for name in sorted(files):
@@ -844,8 +913,8 @@ def discover(root: Path, extra_ignore: Sequence[str], max_files: int) -> list[Pa
                     or (candidate.startswith("Dockerfile") and candidate not in PARSERS)):
                 found.append(Path(current) / candidate)
                 if len(found) >= max_files:
-                    return found
-    return found
+                    return found, skipped_examples, skipped_tests
+    return found, skipped_examples, skipped_tests
 
 
 def build_inventory(root: Path, paths: Iterable[Path]) -> Inventory:
@@ -912,6 +981,31 @@ def build_inventory(root: Path, paths: Iterable[Path]) -> Inventory:
                 and (str(Path(p.source).parent), p.ecosystem, p.name.lower()) in locked
             )
         ]
+    pnpm_locks = {Path(m.path).parent.as_posix(): parse_pnpm_importers(root / m.path)
+                  for m in inventory.manifests if m.fmt == "pnpm-lock.yaml" and m.parsed}
+    remaining = []
+    for package in inventory.unpinned:
+        source = Path(package.source)
+        if source.name != "package.json":
+            remaining.append(package)
+            continue
+        directory = source.parent
+        resolved = False
+        while True:
+            lock_dir = directory.as_posix()
+            if lock_dir in pnpm_locks:
+                project = source.parent.relative_to(directory).as_posix() or "."
+                if package.name in pnpm_locks[lock_dir].get(project, set()):
+                    resolved = True
+                    break
+            if directory == Path(".") or directory == root:
+                break
+            directory = directory.parent
+        if resolved:
+            inventory.ranges_resolved_by_workspace_lock += 1
+        else:
+            remaining.append(package)
+    inventory.unpinned = remaining
     return inventory
 
 
@@ -1533,6 +1627,11 @@ def hit_finding(hit: Hit, *, internet_exposed: bool, epss_threshold: float,
         "false_positive_notes": (
             "OSV matches package+version; if the lockfile does not reflect the deploy, "
             "the production version may differ."
+        ) + (
+            " The package is declared in an example or test manifest, which is not part "
+            "of the deployed application; it was inventoried only because "
+            "--include-examples or --include-tests was given."
+            if out_of_scope_source(package.source) else ""
         ),
         "not_observed": ([
             "the major version upgrade was not tested; confirm compatibility in the official advisory"
@@ -1675,8 +1774,9 @@ def build_result(*, inventory: Inventory, hits: list[Hit], sources: list[SourceM
                  root: Path, paths: list[Path], limits: dict[str, Any],
                  now: datetime, host: str, scan_id: str, queried: int,
                  skipped_ecosystems: list[str], not_evaluated: list[str],
-                 internet_exposed: bool, epss_threshold: float,
-                 max_findings: int, online: bool) -> dict[str, Any]:
+                  internet_exposed: bool, epss_threshold: float,
+                  max_findings: int, online: bool, manifests_skipped_examples: int = 0,
+                  manifests_skipped_tests: int = 0) -> dict[str, Any]:
     findings = inventory_findings(inventory, root)
     retrieved_at = next((s.retrieved_at for s in sources
                          if s.name.startswith("OSV") and s.retrieved_at), None)
@@ -1751,6 +1851,9 @@ def build_result(*, inventory: Inventory, hits: list[Hit], sources: list[SourceM
         "manifests_failed": sum(1 for m in inventory.manifests if not m.parsed),
         "dependencies": len(inventory.packages),
         "dependencies_unpinned": len(inventory.unpinned),
+        "dependencies_resolved_by_workspace_lock": inventory.ranges_resolved_by_workspace_lock,
+        "manifests_skipped_examples": manifests_skipped_examples,
+        "manifests_skipped_tests": manifests_skipped_tests,
         "docker_images": len(inventory.docker_images),
         "inventory": inventory_records(inventory),
         "queried": queried,
@@ -2286,6 +2389,8 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
                         help="include distribution packages (dpkg/rpm), read-only")
     parser.add_argument("--include-dev", action="store_true",
                         help="include development dependencies")
+    parser.add_argument("--include-examples", action="store_true", help="include example and sample directories")
+    parser.add_argument("--include-tests", action="store_true", help="include test directories")
     parser.add_argument("--max-findings", type=int, default=MAX_FINDINGS_DEFAULT,
                         help=f"CVE finding cap (default: {MAX_FINDINGS_DEFAULT})")
     parser.add_argument("--max-files", type=int, default=MAX_FILES,
@@ -2372,10 +2477,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     scan_id = f"gaara-{now.strftime('%Y%m%d')}-{suffix}"
 
     explicit = [Path(p).resolve() for p in args.paths if Path(p).is_file()]
+    skipped_examples = skipped_tests = 0
     if explicit:
         files = explicit
     else:
-        files = discover(root, args.exclude, args.max_files)
+        files, skipped_examples, skipped_tests = discover(root, args.exclude, args.max_files,
+                                                           args.include_examples, args.include_tests)
 
     inventory = build_inventory(root, files)
     if not args.include_dev:
@@ -2399,6 +2506,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         "and OSV has no Packagist entry for php — use runtime_check.py --cve",
     ]
     not_evaluated.extend(note for note in inventory.notes if note not in not_evaluated)
+    if skipped_examples:
+        not_evaluated.append(
+            f"{skipped_examples} manifests in example and sample directories were not read "
+            "(--include-examples to include them); their dependencies were not inventoried"
+        )
+    if skipped_tests:
+        not_evaluated.append(
+            f"{skipped_tests} manifests in test directories were not read "
+            "(--include-tests to include them); their dependencies were not inventoried"
+        )
     if inventory.docker_images:
         not_evaluated.append("Docker image layers: no scanner (Trivy/Grype) in this version")
     if inventory.unresolved_manifests:
@@ -2414,13 +2531,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     package_json_dirs = {Path(m.path).parent for m in inventory.manifests
                          if m.fmt == "package.json" and m.parsed and m.packages
                          and Path(m.path).parent not in locked_dirs}
-    for directory in sorted(package_json_dirs):
-        count = sum(1 for p in inventory.unpinned
-                    if Path(p.source).parent == directory and Path(p.source).name == "package.json")
-        if count:
-            not_evaluated.append(
-                f"no lockfile next to package.json: {count} declared ranges are not installed versions, "
-                "so no CVE correlation was performed for them")
+    missing = [(directory, sum(1 for p in inventory.unpinned if Path(p.source).parent == directory and Path(p.source).name == "package.json")) for directory in sorted(package_json_dirs)]
+    missing = [(directory, count) for directory, count in missing if count]
+    total = sum(count for _, count in missing)
+    if total:
+        first = ", ".join(str(directory) for directory, _ in missing[:3])
+        not_evaluated.append(
+            f"no lockfile covers {total} declared range(s) in {len(missing)} package.json file(s), "
+            "so no installed version was available for them and no CVE correlation was performed "
+            f"(closest to the root: {first}); generate and commit a lockfile"
+        )
     if any(p.ecosystem == "rpm" for p in inventory.packages):
         not_evaluated.append("RPM packages: OSV coverage is weak; consult the distribution advisory")
     if any(p.ecosystem == "docker" for p in inventory.packages):
@@ -2513,6 +2633,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         not_evaluated=not_evaluated, internet_exposed=args.internet_exposed,
         epss_threshold=args.epss_threshold, max_findings=args.max_findings,
         online=args.online,
+        manifests_skipped_examples=skipped_examples, manifests_skipped_tests=skipped_tests,
     )
 
     errors = validate(result)

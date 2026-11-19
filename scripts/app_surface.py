@@ -41,7 +41,7 @@ import log_triage as triage  # noqa: E402
 
 SCHEMA_VERSION = triage.SCHEMA_VERSION
 TOOL = "app_surface"
-GAARA_VERSION = "3.3.0"
+GAARA_VERSION = "3.4.0"
 TOOL_VERSION = "1.0.0"
 
 MAX_FILE_BYTES = 512 * 1024
@@ -56,6 +56,8 @@ SKIP_DIRS = {
     "coverage", "target", "site-packages", "venv", ".tox", ".mypy_cache",
     ".pytest_cache", ".ruff_cache", "out", ".turbo",
 }
+EXAMPLE_DIRS = {"examples", "example", "samples", "sample", "demos"}
+TEST_DIRS = {"test", "tests", "__tests__", "spec", "specs", "e2e", "cypress", "fixtures", "testdata"}
 CODE_SUFFIXES = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}
 CONFIG_NAMES = {
     "next.config.js", "next.config.mjs", "next.config.ts", "middleware.ts",
@@ -139,15 +141,46 @@ def read_text(path: Path) -> str | None:
     return raw.decode("utf-8", "replace")
 
 
-def walk(root: Path, max_files: int) -> list[Path]:
+def walk(root: Path, max_files: int, include_examples: bool = False,
+         include_tests: bool = False) -> tuple[list[Path], dict[str, int]]:
     found: list[Path] = []
+    skipped = {"files_skipped_examples": 0, "files_skipped_tests": 0}
     for current, dirs, files in os.walk(root):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+        current_path = Path(current)
+        for directory in list(dirs):
+            parts = (current_path / directory).relative_to(root).parts
+            category = ("files_skipped_examples" if any(p.lower() in EXAMPLE_DIRS for p in parts)
+                        else "files_skipped_tests" if any(p.lower() in TEST_DIRS for p in parts)
+                        else None)
+            if category and not ((category.endswith("examples") and include_examples) or
+                                 (category.endswith("tests") and include_tests)):
+                subtree = current_path / directory
+                skipped[category] += sum(len(fs) for _, _, fs in os.walk(subtree))
+                dirs.remove(directory)
         for name in sorted(files):
             found.append(Path(current) / name)
             if len(found) >= max_files:
-                return found
-    return found
+                return found, skipped
+    return found, skipped
+
+
+def downgrade_out_of_scope(findings, *, include_examples: bool, include_tests: bool) -> None:
+    note = ("This file is outside the application scope (example or test code) and was read "
+            "only because the corresponding --include flag was given.")
+    for finding in findings:
+        evidence = finding.get("evidence") or []
+        if not evidence:
+            continue
+        parts = Path(evidence[0].get("source", "")).parts
+        parents = {part.lower() for part in parts[:-1]}
+        out_of_scope = ((include_examples and parents & EXAMPLE_DIRS) or
+                        (include_tests and parents & TEST_DIRS))
+        if not out_of_scope:
+            continue
+        finding["severity"] = "low"
+        existing = finding.get("false_positive_notes") or ""
+        finding["false_positive_notes"] = f"{existing} {note}".strip()
 
 
 def rel(path: Path, root: Path) -> str:
@@ -433,7 +466,8 @@ def check_public_env(root: Path, files: list[Path]) -> list[dict[str, Any]]:
 
 def build_result(*, root: Path, findings: list[dict[str, Any]], framework: str | None,
                  analyzed: bool, stats: dict[str, int], files_read: int,
-                 files_skipped: int, middleware_present: bool, notes: list[str],
+                 files_skipped: int, files_skipped_examples: int, files_skipped_tests: int,
+                 middleware_present: bool, notes: list[str],
                  limits: dict[str, Any], now: datetime, host: str,
                  scan_id: str) -> dict[str, Any]:
     findings = sorted(findings, key=lambda item: (SEVERITY_RANK[item["severity"]],
@@ -470,6 +504,10 @@ def build_result(*, root: Path, findings: list[dict[str, Any]], framework: str |
             "were not reviewed",
         ])
     not_evaluated.extend(notes)
+    if files_skipped_examples:
+        not_evaluated.append(f"{files_skipped_examples} files in example and sample directories were not read (--include-examples to include them): a finding there does not describe the deployed application")
+    if files_skipped_tests:
+        not_evaluated.append(f"{files_skipped_tests} files in test directories were not read (--include-tests to include them): a finding there does not describe the deployed application")
 
     return {
         "schema_version": SCHEMA_VERSION,
@@ -499,6 +537,8 @@ def build_result(*, root: Path, findings: list[dict[str, Any]], framework: str |
                 "application_checked": analyzed,
                 "files_scanned": files_read,
                 "files_skipped": files_skipped,
+                "files_skipped_examples": files_skipped_examples,
+                "files_skipped_tests": files_skipped_tests,
                 "route_files": stats.get("route_files", 0),
                 "mutating_routes": stats.get("mutating_routes", 0),
                 "without_auth_reference": stats.get("without_auth_reference", 0),
@@ -520,7 +560,7 @@ def render_markdown(result: dict[str, Any]) -> str:
         f"**Findings:** " + " · ".join(
             f"{SEVERITY_LABEL[level].lower()} {count}"
             for level, count in summary["counts"].items()),
-        f"**Framework:** {coverage['framework']} · **Files read:** {coverage['files_scanned']}",
+        f"**Framework:** {coverage['framework']} · **Files read:** {coverage['files_scanned']} · **Skipped examples/tests:** {coverage['files_skipped_examples']}/{coverage['files_skipped_tests']}",
         f"**Route files:** {coverage['route_files']} · "
         f"**Handlers that change data:** {coverage['mutating_routes']} · "
         f"**Without a visible auth check:** {coverage['without_auth_reference']}",
@@ -599,6 +639,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--format", choices=("json", "md"), default="json")
     parser.add_argument("--output", default=None, help="output file (default: stdout)")
     parser.add_argument("--max-files", type=int, default=MAX_FILES)
+    parser.add_argument("--include-examples", action="store_true", help="include example and sample directories")
+    parser.add_argument("--include-tests", action="store_true", help="include test and fixture directories")
     return parser.parse_args(argv)
 
 
@@ -616,7 +658,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     suffix = hashlib.sha256(str(root).encode()).hexdigest()[:4]
     scan_id = f"gaara-{now.strftime('%Y%m%d')}-{suffix}"
 
-    files = walk(root, args.max_files)
+    files, scope_skipped = walk(root, args.max_files, args.include_examples, args.include_tests)
     framework, meta = detect_framework(root, files)
     middleware_present = any(
         rel(path, root) in {"middleware.ts", "middleware.js", "middleware.tsx"}
@@ -652,9 +694,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         "max_findings": MAX_FINDINGS,
         "line_max": LINE_MAX,
     }
+    downgrade_out_of_scope(findings, include_examples=args.include_examples,
+                           include_tests=args.include_tests)
     result = build_result(root=root, findings=findings, framework=framework,
                           analyzed=analyzed, stats=stats, files_read=files_read,
-                          files_skipped=files_skipped,
+                           files_skipped=files_skipped,
+                           files_skipped_examples=scope_skipped["files_skipped_examples"],
+                           files_skipped_tests=scope_skipped["files_skipped_tests"],
                           middleware_present=middleware_present, notes=notes,
                           limits=limits, now=now, host=host, scan_id=scan_id)
 

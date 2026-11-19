@@ -52,7 +52,7 @@ import log_triage as triage  # noqa: E402
 
 SCHEMA_VERSION = triage.SCHEMA_VERSION
 TOOL = "data_exposure"
-GAARA_VERSION = "3.3.0"
+GAARA_VERSION = "3.4.0"
 TOOL_VERSION = "1.0.0"
 
 MAX_FILE_BYTES = 1024 * 1024
@@ -69,6 +69,11 @@ SKIP_DIRS = {
 }
 CODE_SUFFIXES = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}
 CLIENT_DIRS = {"app", "pages", "components", "src", "lib", "utils", "hooks"}
+INTERNAL_SCHEMAS = {"auth", "storage", "supabase_functions", "realtime", "extensions",
+                    "graphql", "graphql_public", "vault", "net", "pgbouncer", "cron",
+                    "supabase_migrations"}
+EXAMPLE_DIRS = {"examples", "example", "samples", "sample", "demos"}
+TEST_DIRS = {"test", "tests", "__tests__", "spec", "specs", "e2e", "cypress", "fixtures", "testdata"}
 
 SEVERITY_RANK = triage.SEVERITY_RANK
 SEVERITY_LABEL = triage.SEVERITY_LABEL
@@ -76,20 +81,18 @@ CONFIDENCE_RANK = triage.CONFIDENCE_RANK
 
 ALLOWED_CATEGORIES = {"code/data-exposure", "code/insecure-config"}
 
-CREATE_TABLE_RE = re.compile(
-    r"(?i)\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?"
-    r"([a-zA-Z_][\w$]*(?:\.[a-zA-Z_][\w$]*)?)")
+_IDENT = r'(?:"[^"\n]+"|[A-Za-z_][\w$]*)'
+_QUALIFIED = rf"{_IDENT}(?:\s*\.\s*{_IDENT})?"
+CREATE_TABLE_RE = re.compile(rf"(?i)\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?(?:only\s+)?({_QUALIFIED})")
 ENABLE_RLS_RE = re.compile(
-    r"(?i)\balter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?"
-    r"([a-zA-Z_][\w$]*(?:\.[a-zA-Z_][\w$]*)?)\s+enable\s+row\s+level\s+security")
+    rf"(?i)\balter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?({_QUALIFIED})\s+enable\s+row\s+level\s+security")
 DISABLE_RLS_RE = re.compile(
-    r"(?i)\balter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?"
-    r"([a-zA-Z_][\w$]*(?:\.[a-zA-Z_][\w$]*)?)\s+disable\s+row\s+level\s+security")
+    rf"(?i)\balter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?({_QUALIFIED})\s+disable\s+row\s+level\s+security")
 FORCE_RLS_RE = re.compile(
-    r"(?i)\balter\s+table\s+([a-zA-Z_][\w$]*(?:\.[a-zA-Z_][\w$]*)?)\s+force\s+row\s+level\s+security")
+    rf"(?i)\balter\s+table\s+(?:only\s+)?({_QUALIFIED})\s+force\s+row\s+level\s+security")
 POLICY_RE = re.compile(
     r"(?i)\bcreate\s+policy\s+(\"[^\"]+\"|[\w$]+)\s+on\s+"
-    r"([a-zA-Z_][\w$]*(?:\.[a-zA-Z_][\w$]*)?)(.*?);", re.S)
+    rf"({_QUALIFIED})(.*?);", re.S)
 PERMISSIVE_RE = re.compile(r"(?i)\b(?:using|with\s+check)\s*\(\s*true\s*\)")
 ANON_ROLE_RE = re.compile(r"(?i)\bto\s+(?:anon|public)\b")
 SUPABASE_SQL_RE = re.compile(r"(?i)\b(?:auth\.uid\s*\(|auth\.role\s*\(|auth\.jwt\s*\(|storage\.)")
@@ -118,15 +121,44 @@ def read_text(path: Path) -> str | None:
     return raw.decode("utf-8", "replace")
 
 
-def walk(root: Path, max_files: int) -> list[Path]:
+def walk(root: Path, max_files: int, include_examples: bool = False,
+         include_tests: bool = False) -> tuple[list[Path], dict[str, int]]:
     found: list[Path] = []
+    skipped = {"files_skipped_examples": 0, "files_skipped_tests": 0}
     for current, dirs, files in os.walk(root):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+        for directory in list(dirs):
+            parts = (Path(current) / directory).relative_to(root).parts
+            category = ("files_skipped_examples" if any(p.lower() in EXAMPLE_DIRS for p in parts)
+                        else "files_skipped_tests" if any(p.lower() in TEST_DIRS for p in parts)
+                        else None)
+            if category and not ((category.endswith("examples") and include_examples) or
+                                 (category.endswith("tests") and include_tests)):
+                skipped[category] += sum(len(fs) for _, _, fs in os.walk(Path(current) / directory))
+                dirs.remove(directory)
         for name in sorted(files):
             found.append(Path(current) / name)
             if len(found) >= max_files:
-                return found
-    return found
+                return found, skipped
+    return found, skipped
+
+
+def downgrade_out_of_scope(findings, *, include_examples: bool, include_tests: bool) -> None:
+    note = ("This file is outside the application scope (example or test code) and was read "
+            "only because the corresponding --include flag was given.")
+    for finding in findings:
+        evidence = finding.get("evidence") or []
+        if not evidence:
+            continue
+        parts = Path(evidence[0].get("source", "")).parts
+        parents = {part.lower() for part in parts[:-1]}
+        out_of_scope = ((include_examples and parents & EXAMPLE_DIRS) or
+                        (include_tests and parents & TEST_DIRS))
+        if not out_of_scope:
+            continue
+        finding["severity"] = "low"
+        existing = finding.get("false_positive_notes") or ""
+        finding["false_positive_notes"] = f"{existing} {note}".strip()
 
 
 def rel(path: Path, root: Path) -> str:
@@ -148,7 +180,8 @@ def line_at(text: str, number: int) -> str:
 
 
 def normalize_table(name: str) -> str:
-    cleaned = name.strip().strip('"').lower()
+    cleaned = ".".join(part.strip().strip('"') for part in name.split("."))
+    cleaned = cleaned.lower()
     if cleaned.startswith("public."):
         return cleaned[len("public."):]
     return cleaned
@@ -226,7 +259,8 @@ def check_sql(root: Path, files: list[Path], *, confidence: str) -> tuple[list[d
     findings: list[dict[str, Any]] = []
     created: dict[str, tuple[Path, int, str]] = {}
     enabled: set[str] = set()
-    stats = {"sql_files": 0, "tables_created": 0, "tables_without_rls": 0, "permissive_policies": 0}
+    stats = {"sql_files": 0, "tables_created": 0, "tables_without_rls": 0,
+             "permissive_policies": 0, "internal_schema_tables": 0}
 
     for path in files:
         if path.suffix.lower() != ".sql":
@@ -235,11 +269,19 @@ def check_sql(root: Path, files: list[Path], *, confidence: str) -> tuple[list[d
         if text is None:
             continue
         stats["sql_files"] += 1
+        dynamic_names = 0
         for match in CREATE_TABLE_RE.finditer(text):
-            table = normalize_table(match.group(1))
+            raw_name = match.group(1)
+            if re.search(r"%(?:\d+\$)?s|\$\{[^}]*\}|\{\{.*?\}\}", raw_name):
+                dynamic_names += 1
+                continue
+            table = normalize_table(raw_name)
+            if "." in table and table.split(".", 1)[0] in INTERNAL_SCHEMAS:
+                stats["internal_schema_tables"] += 1
             number = line_number(text, match.start())
             created.setdefault(table, (path, number, line_at(text, number)))
             stats["tables_created"] += 1
+        stats["dynamic_table_names"] = stats.get("dynamic_table_names", 0) + dynamic_names
         for match in ENABLE_RLS_RE.finditer(text):
             enabled.add(normalize_table(match.group(1)))
         for match in FORCE_RLS_RE.finditer(text):
@@ -247,6 +289,8 @@ def check_sql(root: Path, files: list[Path], *, confidence: str) -> tuple[list[d
             enabled.add(normalize_table(match.group(1)))
         for match in DISABLE_RLS_RE.finditer(text):
             table = normalize_table(match.group(1))
+            if "." in table and table.split(".", 1)[0] in INTERNAL_SCHEMAS:
+                continue
             number = line_number(text, match.start())
             add(findings,
                 title=f"Row level security is explicitly disabled on the {table} table",
@@ -271,6 +315,8 @@ def check_sql(root: Path, files: list[Path], *, confidence: str) -> tuple[list[d
             if not ANON_ROLE_RE.search(body):
                 continue
             table = normalize_table(match.group(2))
+            if "." in table and table.split(".", 1)[0] in INTERNAL_SCHEMAS:
+                continue
             policy = match.group(1).strip('"')
             number = line_number(text, match.start())
             stats["permissive_policies"] += 1
@@ -294,6 +340,8 @@ def check_sql(root: Path, files: list[Path], *, confidence: str) -> tuple[list[d
             )
 
     for table, (path, number, line) in sorted(created.items()):
+        if "." in table and table.split(".", 1)[0] in INTERNAL_SCHEMAS:
+            continue
         if table in enabled:
             continue
         stats["tables_without_rls"] += 1
@@ -368,7 +416,8 @@ def check_client_service_role(root: Path, files: list[Path]) -> tuple[list[dict[
 
 def build_result(*, root: Path, findings: list[dict[str, Any]], supabase: bool,
                  signals: list[str], stats: dict[str, int], checked_clients: int,
-                 files_read: int, files_skipped: int, notes: list[str],
+                  files_read: int, files_skipped: int, files_skipped_examples: int,
+                  files_skipped_tests: int, notes: list[str],
                  limits: dict[str, Any], now: datetime, host: str,
                  scan_id: str) -> dict[str, Any]:
     findings = sorted(findings, key=lambda item: (SEVERITY_RANK[item["severity"]],
@@ -404,6 +453,20 @@ def build_result(*, root: Path, findings: list[dict[str, Any]], supabase: bool,
             "and were not evaluated",
         ])
     not_evaluated.extend(notes)
+    if files_skipped_examples:
+        not_evaluated.append(
+            f"{files_skipped_examples} files in example and sample directories were not read "
+            "(--include-examples to include them): a finding there does not describe the deployed application")
+    if files_skipped_tests:
+        not_evaluated.append(
+            f"{files_skipped_tests} files in test directories were not read "
+            "(--include-tests to include them): a finding there does not describe the deployed application")
+    if stats.get("internal_schema_tables"):
+        not_evaluated.append(
+            f"{stats['internal_schema_tables']} tables live in schemas the API does not expose; "
+            "their RLS was not evaluated")
+    if stats.get("dynamic_table_names"):
+        not_evaluated.append(f"{stats['dynamic_table_names']} dynamic table name(s) in SQL were not evaluated: the name is built at migration time and RLS cannot be asserted for it")
 
     return {
         "schema_version": SCHEMA_VERSION,
@@ -433,6 +496,10 @@ def build_result(*, root: Path, findings: list[dict[str, Any]], supabase: bool,
                 "supabase_signals": signals,
                 "files_scanned": files_read,
                 "files_skipped": files_skipped,
+                "files_skipped_examples": files_skipped_examples,
+                "files_skipped_tests": files_skipped_tests,
+                "dynamic_table_names": stats.get("dynamic_table_names", 0),
+                "internal_schema_tables": stats.get("internal_schema_tables", 0),
                 "sql_files": stats.get("sql_files", 0),
                 "tables_created": stats.get("tables_created", 0),
                 "tables_without_rls": stats.get("tables_without_rls", 0),
@@ -456,7 +523,7 @@ def render_markdown(result: dict[str, Any]) -> str:
             f"{SEVERITY_LABEL[level].lower()} {count}"
             for level, count in summary["counts"].items()),
         f"**Supabase:** {'yes' if coverage['supabase_detected'] else 'not detected'} · "
-        f"**Files read:** {coverage['files_scanned']}",
+        f"**Files read:** {coverage['files_scanned']} · **Skipped examples/tests:** {coverage['files_skipped_examples']}/{coverage['files_skipped_tests']}",
         f"**Tables created in SQL:** {coverage['tables_created']} · "
         f"**Without RLS:** {coverage['tables_without_rls']} · "
         f"**Policies open to everyone:** {coverage['permissive_policies']}",
@@ -534,6 +601,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--format", choices=("json", "md"), default="json")
     parser.add_argument("--output", default=None, help="output file (default: stdout)")
     parser.add_argument("--max-files", type=int, default=MAX_FILES)
+    parser.add_argument("--include-examples", action="store_true", help="include example and sample directories")
+    parser.add_argument("--include-tests", action="store_true", help="include test and fixture directories")
     return parser.parse_args(argv)
 
 
@@ -551,7 +620,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     suffix = hashlib.sha256(str(root).encode()).hexdigest()[:4]
     scan_id = f"gaara-{now.strftime('%Y%m%d')}-{suffix}"
 
-    files = walk(root, args.max_files)
+    files, scope_skipped = walk(root, args.max_files, args.include_examples, args.include_tests)
     supabase, signals = detect_supabase(root, files)
 
     findings: list[dict[str, Any]] = []
@@ -580,9 +649,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         "max_findings": MAX_FINDINGS,
         "line_max": LINE_MAX,
     }
+    downgrade_out_of_scope(findings, include_examples=args.include_examples,
+                           include_tests=args.include_tests)
     result = build_result(root=root, findings=findings, supabase=supabase, signals=signals,
                           stats=stats, checked_clients=checked_clients,
                           files_read=files_read, files_skipped=len(files) - files_read,
+                          files_skipped_examples=scope_skipped["files_skipped_examples"],
+                          files_skipped_tests=scope_skipped["files_skipped_tests"],
                           notes=notes, limits=limits, now=now, host=host, scan_id=scan_id)
 
     errors = validate(result)

@@ -22,7 +22,7 @@ BROKEN = ROOT / "tests" / "corpus" / "deps-broken"
 
 
 def inventory_of(root: Path) -> da.Inventory:
-    files = da.discover(root, [], da.MAX_FILES)
+    files, _, _ = da.discover(root, [], da.MAX_FILES)
     return da.build_inventory(root, files)
 
 
@@ -126,6 +126,17 @@ class ParserTests(unittest.TestCase):
 
 
 class TempParserTests(unittest.TestCase):
+    def test_pnpm_importers_v9_and_v6_and_truncated(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "pnpm-lock.yaml"
+            path.write_text("importers:\r\n  .:\r\n    dependencies:\r\n      one:\r\n        specifier: ^1\r\n        version: 1.2.0\r\n  apps/web:\r\n    devDependencies:\r\n      '@scope/pkg':\r\n        specifier: ^2\r\n        version: 2.3.0\r\npackages:\r\n", encoding="utf-8")
+            self.assertEqual(da.parse_pnpm_importers(path), {".": {"one"}, "apps/web": {"@scope/pkg"}})
+            path.write_text("lockfileVersion: '6.0'\npackages: {}\n", encoding="utf-8")
+            self.assertEqual(da.parse_pnpm_importers(path), {})
+            path.write_text("importers:\n  .:\n    dependencies:\n      incomplete:\n", encoding="utf-8")
+            self.assertEqual(da.parse_pnpm_importers(path), {".": set()})
+
     def _parse(self, name: str, content: str) -> list[da.Package]:
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / name
@@ -275,6 +286,21 @@ class CvssTests(unittest.TestCase):
 
 
 class OsvFixedVersionTests(unittest.TestCase):
+    def test_example_manifest_advisory_is_marked_out_of_scope(self) -> None:
+        package = da.Package("npm", "example-package", "1.2.0",
+                             "examples/app/package.json", 1)
+        hit = da.Hit(package=package, osv_id="GHSA-x", cve_id="CVE-2026-0001",
+                     summary="Example advisory", fixed="1.3.0", cvss_score=9.8)
+        finding = da.hit_finding(hit, internet_exposed=False, epss_threshold=0.1,
+                                 retrieved_at="2026-10-31T00:00:00Z")
+        self.assertIn(
+            "The package is declared in an example or test manifest, which is not part "
+            "of the deployed application; it was inventoried only because "
+            "--include-examples or --include-tests was given.",
+            finding["false_positive_notes"],
+        )
+        self.assertEqual(finding["severity"], "critical")
+
     def test_selects_fixed_release_from_installed_major_branch(self) -> None:
         affected = {
             "package": {"name": "phpoffice/phpspreadsheet"},

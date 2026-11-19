@@ -252,7 +252,7 @@ A purchased license is a signed JSON file; nothing about it needs a server.
 
 ```bash
 python3 "$GAARA_HOME/scripts/license_check.py" buyer.json
-python3 "$GAARA_HOME/scripts/license_check.py" buyer.json --package gaara-3.3.0.tar.gz
+python3 "$GAARA_HOME/scripts/license_check.py" buyer.json --package gaara-3.4.0.tar.gz
 ```
 
 The signature is Ed25519 over the canonical form of `payload` (`json.dumps`, sorted keys, no whitespace, UTF-8), verified by `scripts/ed25519.py`, which implements RFC 8032 with the standard library and imports no network module. Exit codes are `0` valid, `1` invalid, `2` usage. When the signature fails, every field is printed as a claim rather than as fact, and an update window that has ended is a warning, not a failure: the license still covers the version the buyer received. Issuing is seller-side (`scripts/license_sign.py keygen` and `issue`) and `keygen` refuses to write the private key inside the repository.
@@ -262,7 +262,7 @@ The signature is Ed25519 over the canonical form of `payload` (`json.dumps`, sor
 The archive a buyer receives is produced by a script, because a digest that cannot be reproduced is not evidence:
 
 ```bash
-python3 scripts/package_build.py            # dist/gaara-3.3.0.tar.gz
+python3 scripts/package_build.py            # dist/gaara-3.4.0.tar.gz
 python3 scripts/package_build.py --output dist --allow-dirty --skip-key-check
 ```
 
@@ -373,6 +373,8 @@ SBOMs reflect only the recognized inventory; they do not invent hashes, licenses
 
 Two limits belong with every result. The list of findings is capped (`--max-findings`, 200 by default) while the severity counts are not: `summary.listing` states the total, how many rows are shown and whether the list was truncated, so read the counts, not the row count. And for Go, the inventory comes from `go.mod` (the build list); `go.sum` is read only when no `go.mod` sits beside it, because it records every version ever downloaded.
 
+A third limit is scope, and it used to be silent. The four code scanners (`secrets_scan.py`, `deps_audit.py`, `app_surface.py`, `data_exposure.py`) now skip `examples/`, `samples/`, `test/`, `spec/`, `e2e/`, `cypress/` and fixture directories by default, because a finding there does not describe the deployed application, and each one declares how many files or manifests it left out. `--include-examples` and `--include-tests` read them; a restored finding is reported at `low` by `secrets_scan.py`, `app_surface.py` and `data_exposure.py`, while `deps_audit.py` keeps the advisory severity and marks the finding as coming from an example or test manifest. In a pnpm or npm workspace a `package.json` range is resolved by the nearest ancestor lockfile before it can be called unpinned: on `supabase/supabase` that alone took 1,346 declared ranges down to 0 (812 resolved by the root `pnpm-lock.yaml`, 513 left in the `examples/` tree and reported in one line). A repository that ships examples should expect fewer findings with these defaults, not a quieter scanner.
+
 Fail2ban (dry-run by default):
 
 ```bash
@@ -443,10 +445,11 @@ The skill must declare what it could not do. "Not executed" is a valid result; s
 ## 6. Security and limits
 
 - Analysis scripts are read-only and do not use `sudo`.
-- `deps_audit.py` is offline by default; only `--online` reaches OSV/NVD/KEV/EPSS.
+- `deps_audit.py` is offline by default; only `--online` reaches OSV/NVD/KEV/EPSS. In a pnpm or npm workspace a `package.json` range is resolved by the nearest ancestor lockfile (the pnpm `importers:` section), so a constraint is never counted as an unpinned dependency.
+- The four code scanners (`secrets_scan.py`, `deps_audit.py`, `app_surface.py`, `data_exposure.py`) skip `examples/`, `samples/`, `test/`, `spec/`, `e2e/` and `cypress/` directories by default, because a finding there does not describe the deployed application. Each one declares how many files or manifests it left out; `--include-examples` and `--include-tests` read them.
 - `secrets_scan.py` makes no network call, never writes a matched value and reads only the files git would publish; ignored files are not opened.
 - `app_surface.py` reads source code only, sends no request and recognizes the Next.js App Router alone; on any other framework it performs no application check and says so first.
-- `data_exposure.py` reads migrations and source only, never queries the database and only runs when Supabase is detected; on any other stack it performs no database check and says so first.
+- `data_exposure.py` reads migrations and source only, never queries the database and only runs when Supabase is detected; on any other stack it performs no database check and says so first. Tables in schemas PostgREST does not expose are counted but never reported as missing RLS.
 - Secrets are redacted by default in `php_audit.py`, `log_triage.py`, `secrets_scan.py` and reports. Redaction is an extra protection, not a guarantee.
 - Changes require explicit approval in the same session, minimal scope, audit and rollback. The only write path is `f2b_guard.py`.
 - Gaara never installs tools, edits `sshd_config`, flushes jails, disables firewalls, deletes logs or runs destructive commands.

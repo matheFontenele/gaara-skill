@@ -32,6 +32,7 @@ def jwt(payload: dict) -> str:
 
 ANON_KEY = jwt({"iss": "supabase", "role": "anon", "exp": 2000000000})
 SERVICE_KEY = jwt({"iss": "supabase", "role": "service_role", "exp": 2000000000})
+DEMO_KEY = jwt({"iss": "supabase-demo", "role": "service_role", "exp": 2000000000})
 
 
 class RepoCase(unittest.TestCase):
@@ -83,7 +84,7 @@ class DetectionTests(RepoCase):
         self.assertEqual(errors, [])
 
     def test_private_key_block_is_critical(self) -> None:
-        self.write("deploy/id_rsa", "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n")
+        self.write("deploy/id_rsa", "-----BEGIN OPENSSH PRIVATE KEY-----\n" + "A" * 200 + "\n")
         completed, payload = self.run_scan()
         self.assertEqual(completed.returncode, 3)
         self.assertEqual(payload["summary"]["counts"]["critical"], 1)
@@ -112,8 +113,8 @@ class DetectionTests(RepoCase):
 
     def test_two_different_keys_are_two_findings(self) -> None:
         """The header is shared by every RSA key; the fingerprint must not be."""
-        first = "-----BEGIN RSA PRIVATE KEY-----\\nAAAABBBBCCCCDDDD\\n-----END RSA PRIVATE KEY-----"
-        second = "-----BEGIN RSA PRIVATE KEY-----\\nEEEEFFFFGGGGHHHH\\n-----END RSA PRIVATE KEY-----"
+        first = "-----BEGIN RSA PRIVATE KEY-----\\nAAAABBBBCCCCDDDD" + "A" * 40 + "\\n-----END RSA PRIVATE KEY-----"
+        second = "-----BEGIN RSA PRIVATE KEY-----\\nEEEEFFFFGGGGHHHH" + "B" * 40 + "\\n-----END RSA PRIVATE KEY-----"
         self.write("a.ts", f"const k = '{first}'\n")
         self.write("b.ts", f"const k = '{second}'\n")
         _, payload = self.run_scan()
@@ -123,9 +124,9 @@ class DetectionTests(RepoCase):
     def test_truncated_key_does_not_print_what_follows(self) -> None:
         """A key cut off before its END marker is still a key, still redacted."""
         self.write("lib/truncated.ts",
-                   "const k = '-----BEGIN RSA PRIVATE KEY-----\\r\\nSECRETBODY0123456789'\n")
+                   "const k = '-----BEGIN RSA PRIVATE KEY-----\\r\\n" + "SECRETBODY0123456789" + "A" * 20 + "'\n")
         self.write("lib/other.ts",
-                   "const k = '-----BEGIN RSA PRIVATE KEY-----\\r\\nDIFFERENTBODY9876'\n")
+                   "const k = '-----BEGIN RSA PRIVATE KEY-----\\r\\n" + "DIFFERENTBODY9876" + "B" * 20 + "'\n")
         completed, payload = self.run_scan()
         self.assertEqual(completed.returncode, 3, completed.stderr)
         keys = [f for f in payload["findings"] if f["title"] == "Committed private key block"]
@@ -148,7 +149,7 @@ class DetectionTests(RepoCase):
         self.assertEqual(len(keys), 2)
 
     def test_the_same_multiline_key_twice_is_one_finding(self) -> None:
-        block = "-----BEGIN RSA PRIVATE KEY-----\nAAAABBBBCCCCDDDD\nEEEEFFFFGGGGHHHH\n"
+        block = "-----BEGIN RSA PRIVATE KEY-----\n" + "A" * 80 + "\n"
         self.write("keys/one.pem", block)
         self.write("backup/two.pem", block)
         _, payload = self.run_scan()
@@ -246,10 +247,12 @@ class NoFalsePositiveTests(RepoCase):
         self.assertEqual(completed.returncode, 0)
         self.assertEqual(payload["findings"], [])
         self.assertGreaterEqual(payload["summary"]["coverage"]["files_skipped"], 1)
+        self.assertEqual(payload["summary"]["coverage"]["files_skipped_tests"], 1)
 
         completed, payload = self.run_scan("--include-tests")
-        self.assertEqual(completed.returncode, 3)
+        self.assertEqual(completed.returncode, 0)
         self.assertEqual(len(payload["findings"]), 1)
+        self.assertEqual(payload["findings"][0]["severity"], "low")
 
 
 class DeclaredCoverageTests(RepoCase):
@@ -311,6 +314,38 @@ class EnvFileTests(RepoCase):
 
 
 class UnitTests(unittest.TestCase):
+    def test_placeholder_variants(self) -> None:
+        for value in ("env(SECRET_VALUE)", "[username]", "{placeholder}"):
+            self.assertTrue(ss.is_placeholder(value), value)
+
+    def test_snake_case_generic_values_are_ignored(self) -> None:
+        hits = {}
+        ss.scan_text(Path("x.py"), "password = 'password_invalid'\naccess_token = 'access_token_expired'\npassword = 'Xk9#mQ2!vB7@nL4$'", hits, example=False)
+        self.assertEqual(len(hits), 1)
+
+    def test_pem_body_plausibility(self) -> None:
+        body = "A" * 220
+        self.assertTrue(ss.plausible_key_body("-----BEGIN PRIVATE KEY-----\\n" + body))
+        self.assertFalse(ss.plausible_key_body("-----BEGIN PRIVATE KEY-----"))
+        self.assertFalse(ss.plausible_key_body("-----BEGIN PRIVATE KEY-----\\n..."))
+
+    def test_supabase_key_rules_and_demo_claims(self) -> None:
+        hits = {}
+        ss.scan_text(Path("x.ts"), "sb_publishable_" + "A1b2" * 5 + "\n" +
+                     "sb_secret_" + "Z9x8" * 5 + "\n" + DEMO_KEY, hits, example=False)
+        self.assertEqual([hit.rule for hit in hits.values()], ["supabase-secret-key", "supabase-service-role"])
+        demo = next(hit for hit in hits.values() if hit.rule == "supabase-service-role")
+        self.assertEqual(demo.severity, "low")
+        self.assertIn("default demo secret", demo.note)
+
+    def test_supabase_keys_are_not_duplicate_generic_findings(self) -> None:
+        hits = {}
+        ss.scan_text(Path("x.ts"),
+                     "api_key: 'sb_publishable_ltaNA7nnVozoSCOcZIjg'\n"
+                     "api_key: 'sb_secret_8I4SeAbCdEfGhIjKlMn'\n",
+                     hits, example=False)
+        self.assertEqual([hit.rule for hit in hits.values()], ["supabase-secret-key"])
+
     def test_placeholder_detection(self) -> None:
         for value in ("changeme", "your-key", "xxxxxxxxxxxx", "${API_KEY}",
                       "AKIAIOSFODNN7EXAMPLE", "<insert>", "process.env.TOKEN"):

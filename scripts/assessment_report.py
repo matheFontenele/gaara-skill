@@ -208,7 +208,10 @@ def _safe_coverage(coverage: dict[str, Any]) -> dict[str, Any]:
         "manifests_parsed", "manifests_failed", "queried", "with_advisory",
         "docker_images", "files_scanned", "files_skipped", "tracked_only",
         "git_history_scanned", "public_keys_ignored", "include_tests",
-        "include_examples", "framework", "application_checked", "route_files",
+        "include_examples", "files_skipped_tests", "files_skipped_examples",
+        "manifests_skipped_tests", "manifests_skipped_examples",
+        "dependencies_resolved_by_workspace_lock",
+        "dynamic_table_names", "framework", "application_checked", "route_files",
         "mutating_routes", "without_auth_reference", "middleware_present",
         "supabase_detected", "sql_files", "tables_created", "tables_without_rls",
         "permissive_policies", "client_files_with_service_role",
@@ -527,6 +530,16 @@ def _developer_tool_detail(report: dict[str, Any]) -> str:
                          f"{exposed} without row level security")
     if not parts and coverage.get("files_scanned") is not None:
         parts.append(f"{coverage['files_scanned']} files")
+    excluded = []
+    for key, label in (("files_skipped_examples", "example"),
+                       ("files_skipped_tests", "test"),
+                       ("manifests_skipped_examples", "example"),
+                       ("manifests_skipped_tests", "test")):
+        count = coverage.get(key)
+        if isinstance(count, int) and count:
+            excluded.append(f"{count} {label} file(s)")
+    if excluded:
+        parts.append("excluded by default: " + ", ".join(dict.fromkeys(excluded)))
     return ", ".join(parts) or "no coverage declared"
 
 

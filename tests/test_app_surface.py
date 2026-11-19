@@ -223,6 +223,17 @@ class ClientVariableTests(AppCase):
 
 
 class HonestCoverageTests(AppCase):
+    def test_test_directory_findings_are_downgraded_only_when_included(self) -> None:
+        self.next_app()
+        self.write("test/app/api/users/route.ts",
+                   "export async function POST() { return new Response() }\n")
+        _, excluded = self.run_scan()
+        self.assertEqual(excluded["findings"], [])
+        _, included = self.run_scan("--include-tests")
+        finding = included["findings"][0]
+        self.assertEqual(finding["severity"], "low")
+        self.assertIn("outside the application scope", finding["false_positive_notes"])
+
     def test_clean_project_does_not_claim_safety(self) -> None:
         self.next_app()
         self.write("app/api/health/route.ts", "export async function GET() { return new Response() }\n")

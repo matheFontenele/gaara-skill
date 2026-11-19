@@ -47,7 +47,7 @@ class NpmManifestTests(unittest.TestCase):
         matches = [f for f in report["findings"] if f["category"] == "supply-chain/unpinned-dependency"]
         self.assertEqual(len(matches), 1)
         self.assertEqual(matches[0]["title"], "4 dependency(ies) without a resolved version")
-        self.assertTrue(any("no lockfile next to package.json" in line
+        self.assertTrue(any("no lockfile covers 4 declared range(s)" in line
                             for line in coverage["not_evaluated"]))
         self.validate()
 

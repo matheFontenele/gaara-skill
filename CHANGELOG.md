@@ -2,6 +2,32 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.4.0] — 2026-11-19
+
+Measured on `supabase/supabase` at `81d5e23` (18,322 tracked files), a repository with no application of its own: every finding below was a false positive that a buyer would have had to debunk by hand. OWASP crAPI was re-run to prove the suppression did not hide real findings.
+
+### Fixed
+
+- **Documentation, examples and tests were scanned as deployed code.** The four code scanners read `apps/docs/**/*.mdx`, `apps/www/_blog/**`, `examples/**` and `e2e/**`, then declared in `not_evaluated` that they had skipped test and example files. `secrets_scan.py` reported 39 findings and 32 of them were under documentation, example or test paths (the two `critical` private keys were a JSX `placeholder="-----BEGIN PRIVATE KEY-----"` and a `.d.ts` doc comment); `data_exposure.py` reported 32 findings and 23 were `packages/pg-meta/test/db/*.sql` and `examples/**`; `deps_audit.py` inventoried 47 example manifests. Documentation, example and test scope is now skipped by default in all four scanners, each one declares how many files or manifests it left out, and `--include-examples` / `--include-tests` restore it. `secrets_scan.py` and the two Supabase scanners report a file read through those flags at `low`; `deps_audit.py` keeps the advisory severity, because that number is the vendor's, and names the scope in the finding. On this corpus: secrets 39 → 1, surface 85 → 82, data 32 → 9, deps 78 → 31 manifests.
+- **1,346 dependencies "without a resolved version" in a pnpm workspace that had a lockfile.** `apps/`, `packages/`, `blocks/` and `e2e/` declare 832 ranges that the single root `pnpm-lock.yaml` resolves in its `importers:` section, which `parse_pnpm_lock` ignored. The importer block is now parsed, and a `package.json` range is resolved by the nearest ancestor lockfile before it can be called unpinned: 1,346 → 0, with 812 recorded in `dependencies_resolved_by_workspace_lock`. The 513 ranges that really have no lockfile are the `examples/` tree, and they are reported in one line instead of one per directory. With `--online`, the same corpus went from 233 findings (`16 critical, 114 high, 93 medium, 10 low`) to 44 (`0, 11, 26, 7`); every one of the 16 criticals was `pillow` or `torch` in `examples/ai/*/poetry.lock`.
+- **A quoted SQL identifier was parsed as the clause keyword.** `CREATE TABLE IF NOT EXISTS "public"."profiles"` was tracked as a table named `if`, and `CREATE TABLE IF NOT EXISTS app."chats_%1$s"` as a table named `app`, because the identifier group rejected the quote and the optional `IF NOT EXISTS` backtracked. Every SQL regex in `data_exposure.py` now shares one grammar that accepts quoted and qualified names; `normalize_table` strips the quotes per part. On this corpus `tables_created` 85 → 28, `tables_without_rls` 26 → 0. A name built at migration time (`%1$s`, `${…}`) is not counted and is declared in `dynamic_table_names`.
+- **A table in a Supabase-managed schema was reported as missing row level security.** `supabase_functions.hooks` and `supabase_functions.migrations` were `high` findings with a SQL recommendation that would have broken the stack. PostgREST does not expose `auth`, `storage`, `supabase_functions`, `vault`, `realtime` and their neighbours, so those tables are counted and named in `internal_schema_tables` but never reported.
+- **A PEM header with no body was a critical private key.** A private-key finding now requires a plausible base64 body: 64 characters on the marker line or a body line of at least 16 base64 characters. `-----BEGIN PRIVATE KEY-----` in a form placeholder and `...` in a doc comment are no longer keys, at any severity.
+- **Supabase public keys were leaks and its demo key was severe.** `sb_publishable_…` is public by design and is counted with the `anon` keys (12 on this corpus); `sb_secret_…` was not recognized at all and is now one `high` rule; a masked sample (`sb_secret_8I4Se••••`) does not match. A JWT whose payload carries `iss: supabase-demo` is the key published in the Supabase documentation — it only works against a local stack with the default demo secret — and is reported `low` instead of `critical`.
+- **Placeholders and identifiers matched the generic secret rule.** `env(SECRET_VALUE)`, `[password]` and `{placeholder}` are placeholders; `password: 'password_invalid'` is an error code, not a password. Both classes are rejected before the entropy test, and a value starting with `sb_publishable_` or `sb_secret_` is left to its own rule so one credential is never reported twice.
+- **Sixty-seven identical lines for one gap.** A `package.json` without a covering lockfile produced one `not_evaluated` line per directory. It is now one line naming the number of ranges, the number of directories and the closest ones to the root — and it says "no lockfile covers", because a workspace lockfile in an ancestor directory does cover it.
+
+### Added
+
+- `--include-examples` and `--include-tests` in `secrets_scan.py`, `deps_audit.py`, `app_surface.py` and `data_exposure.py`; the flags are off by default and the run declares what it skipped.
+- Coverage counters for the buyer summary: `files_skipped_examples`, `files_skipped_tests`, `manifests_skipped_examples`, `manifests_skipped_tests`, `dependencies_resolved_by_workspace_lock`, `dynamic_table_names`, `internal_schema_tables`. `assessment_report.py` prints the excluded scope next to the coverage it did perform.
+
+### Behaviour worth knowing
+
+- **A skipped scope is declared, not hidden.** Every suppressed finding becomes a count in `not_evaluated`, so the report still says that the repository contains example and test code that was not read, and how to read it.
+- **What was deliberately not changed.** `app_surface.py` still reports one raw-HTML finding per file (43 here) and one open-CORS finding per file (24); they are real patterns in real files and the volume is a property of a monorepo, not a parsing defect. A Supabase policy granted to `anon` whose condition is `true` stays `high`.
+- The `secrets_scan.py` exclusion of ignored files is unchanged: an ignored `.env` is still reported by mode and tracking status, never opened. The pilot key in `apps/studio/.env` is committed, so it is still reported — at `low`, because it is the documented demo key.
+
 ## [3.3.0] — 2026-11-19
 
 ### Fixed
