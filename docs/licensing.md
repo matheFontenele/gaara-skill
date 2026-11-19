@@ -23,7 +23,7 @@ the offers and the reasoning behind them.
 | Delivery | Repository access or signed package | Same, plus onboarding by email |
 | Support channel | Email, installation and defects | Email, plus one review call on the first assessment |
 
-Both editions include the full skill: 17 reference modules, 12 scripts, the test
+Both editions include the full skill: 17 reference modules, 15 scripts, the test
 suite and the documentation. There is no crippled tier — a buyer who cannot
 evaluate the output should not also have to guess which half they got.
 
@@ -69,10 +69,41 @@ Two paths, chosen by how the buyer works:
 | Works connected | Private repository invite, granted after payment through the marketplace webhook → GitHub API | Revoking the invite; commits are attributable |
 | Air-gapped or offline | Signed package (offline-verifiable signature) with a `buyer.json` watermark | The watermark identifies the copy if it surfaces; nothing phones home |
 
-The planned `scripts/license_check.py` verifies a signed key with the standard
-library only — no network call, no telemetry, no license server. It exists so an
-offline buyer can prove the package is genuine, not so the seller can watch
-usage. Until it ships, the signed-package path is not sellable.
+`scripts/license_check.py` verifies the license with the standard library only
+(Ed25519 in `scripts/ed25519.py`) — no network call, no telemetry, no license
+server. It exists so an offline buyer can prove the license and the package are
+genuine, not so the seller can watch usage:
+
+```bash
+python3 scripts/license_check.py buyer.json
+python3 scripts/license_check.py buyer.json --package gaara-3.2.0.tar.gz
+```
+
+The license is a small JSON document signed over its own `payload`:
+
+```json
+{
+  "payload": {
+    "format": "gaara-license/1",
+    "product": "gaara",
+    "edition": "developer",
+    "seats": 1,
+    "buyer": "Name <email>",
+    "issued_at": "2026-11-19",
+    "updates_until": "2027-11-19",
+    "license_id": "GAARA-2026-0001",
+    "package_sha256": "optional, checked with --package"
+  },
+  "signature": "base64url Ed25519 signature over the sorted-key UTF-8 JSON"
+}
+```
+
+The failure modes are the ones that matter here: a changed field breaks the
+signature, an expired update window is a warning and not a failure (the license
+still covers what the buyer received), and when the signature does not verify
+the checker labels every field as a claim instead of printing "15 seats" as if
+it were granted. Issuing is seller-side — `scripts/license_sign.py keygen` and
+`issue` — and `keygen` refuses to write the private key inside the repository.
 
 There is deliberately no DRM. At US$ 39, a gate that can be bypassed is worse
 than no gate: it breaks honest buyers' installs and slows nobody else. The
@@ -116,8 +147,10 @@ Before the first sale, all of these must be true:
       limits — never as a security certification (see
       [`marketplace-listing.md`](marketplace-listing.md)).
 - [ ] Delivery tested end to end on a clean machine, for both paths.
-- [ ] `scripts/license_check.py` written and tested: rejects a tampered key,
+- [x] `scripts/license_check.py` written and tested: rejects a tampered license,
       accepts a valid one, uses only the standard library.
+- [ ] Seller key pair generated; the public key published in `assets/`, the
+      private key stored offline and backed up.
 - [ ] Support channel monitored; refund requests answered within the stated
       window.
 - [ ] No customer data, hostname, IP or finding from a real assessment appears

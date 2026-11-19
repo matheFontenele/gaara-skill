@@ -12,6 +12,10 @@ assets/config.json
 .env.*
 !.env.example
 
+# License material
+license-private*
+buyer.json
+
 # Keys and local artifacts
 *.pem
 *.key

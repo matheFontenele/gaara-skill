@@ -136,10 +136,10 @@ Gaara does not install tools, edit `sshd_config`, flush jails, disable firewalls
 ```text
 SKILL.md                  intent router, safety rules, output contract
 references/               17 focused modules loaded on demand
-scripts/                  12 analysis and reporting tools
+scripts/                  15 analysis, reporting and licensing tools
 assets/                   configuration examples
 docs/                     technical guide and marketplace material
-tests/                    297 tests, including golden outputs
+tests/                    326 tests, including golden outputs
 ```
 
 **Scripts**
@@ -207,5 +207,13 @@ The language you write in. English is the default; Portuguese is fully supported
 ## License
 
 Commercial license, sold per seat. You may use Gaara in your own organization and in client work, but you may not redistribute, resell or publish the skill files. The full terms are in [`LICENSE`](LICENSE); the editions, seats and update window are in [`docs/licensing.md`](docs/licensing.md).
+
+A license is a signed JSON file verified offline:
+
+```bash
+python3 scripts/license_check.py buyer.json
+```
+
+Ed25519, standard library only, no network and no license server. The checker prints what the signature proves and what it does not.
 
 Third-party names and trademarks belong to their respective owners.
