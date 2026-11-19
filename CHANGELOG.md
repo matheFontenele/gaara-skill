@@ -2,6 +2,20 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.2.3] — 2026-11-19
+
+### Fixed
+
+- **`--since` no longer hides the advisories it filters.** `deps_audit.py --since 30d` kept only advisories published in the window and said nothing, so a delta query read like a clean assessment and could exit `0` with an unpatched critical advisory still installed. The report now declares the window in `not_evaluated` and counts the older advisories it left out; the Markdown shows the same line under *Not assessed*. The filter keeps its purpose — "what is new" — but the output no longer claims more than it checked.
+
+### Added
+
+- **`references/vuln-sources.md` §4.3 — pull, not push.** An agent without memory or a scheduler does not "stay updated": it queries at the moment of the question. The section states that and gives the two-command recipe for "what is new since the last audit" (`--refresh --since 7d`, or `--compare baseline.json today.json`), with the baseline as the source of truth.
+
+### Changed
+
+- **R5 now says memory is not a source.** A CVE or fixed version quoted without a query in the same session has no date and no range, which makes it unverified by construction — the same standard already applied to a stale cache.
+
 ## [3.2.2] — 2026-11-19
 
 ### Fixed

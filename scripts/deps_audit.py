@@ -64,7 +64,7 @@ except ModuleNotFoundError:  # pragma: no cover - older environment
 
 SCHEMA_VERSION = "1.2"
 SCRIPT_ORIGIN = "script"
-GAARA_VERSION = "3.2.2"
+GAARA_VERSION = "3.2.3"
 TOOL = "deps_audit"
 USER_AGENT = f"gaara-deps-audit/{GAARA_VERSION} (+https://github.com/matheFontenele/gaara-skill)"
 EXCERPT_MAX = 500
@@ -2298,7 +2298,17 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         since = parse_since(args.since, now)
         if since is not None:
+            dropped = [h for h in hits if not _published_after(h, since)]
             hits = [h for h in hits if _published_after(h, since)]
+            # A filter that removes findings makes the report look cleaner than
+            # the project is. Say it, with the number left out, or the next
+            # reader treats a delta as a clean bill of health.
+            note = (f"advisory window: only advisories published since {since.date()} "
+                    "are counted")
+            if dropped:
+                note += (f"; {len(dropped)} older advisory(ies) still affect the installed "
+                         "versions and are outside the counts")
+            not_evaluated.append(note)
 
         cve_ids = [h.cve_id for h in hits if h.cve_id]
 

@@ -510,6 +510,27 @@ class EndToEndTests(unittest.TestCase):
         self.assertTrue(log4j["recommendation"]["requires_approval"])
         self.assertIn("rollback", log4j["recommendation"])
 
+    def test_since_filter_declares_the_advisories_it_removes(self) -> None:
+        """A delta view must not read as a clean bill of health.
+
+        `--since` keeps only advisories published in the window. The fixture
+        advisories are from 2018–2021, so a 7-day window empties the findings —
+        and the report has to say that it did.
+        """
+        code, result = self._run(["--since", "7d"])
+        self.assertEqual(code, 0)
+        self.assertFalse([item for item in result["findings"]
+                          if item["category"].startswith("cve/")])
+        notes = result["summary"]["coverage"]["not_evaluated"]
+        note = next(item for item in notes if "advisory window" in item)
+        self.assertIn("published since", note)
+        self.assertRegex(note, r"\d+ older advisory")
+        code, markdown, _ = run_main(
+            [str(CORPUS), "--online", "--offline", "--nvd", "off",
+             "--cache-dir", str(self.cache), "--since", "7d", "--format", "md"])
+        self.assertEqual(code, 0)
+        self.assertIn("advisory window", markdown)
+
     def test_coverage_is_declared(self) -> None:
         _, result = self._run([])
         coverage = result["summary"]["coverage"]

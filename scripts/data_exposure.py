@@ -52,7 +52,7 @@ import log_triage as triage  # noqa: E402
 
 SCHEMA_VERSION = triage.SCHEMA_VERSION
 TOOL = "data_exposure"
-GAARA_VERSION = "3.2.2"
+GAARA_VERSION = "3.2.3"
 TOOL_VERSION = "1.0.0"
 
 MAX_FILE_BYTES = 1024 * 1024

@@ -154,6 +154,34 @@ Without all four, the fact does not go in. In the schema this appears in `eviden
 
 A stale cache does not support a claim: `deps_audit.py --offline` marks `stale: true` in coverage. If the report is for a decision, say you are using a cache and from when.
 
+### 4.3 Pull, not push — and the "is it new?" question
+
+Gaara has no memory and no scheduler. It does not learn about a CVE between
+runs: freshness comes from querying at the moment of the question, which is why
+the source and the retrieval date always appear in the evidence. A CVE, a fixed
+version or an EOL date recalled from model memory carries no date, no version
+range and no way to be checked — under R5 that is unverified, not knowledge.
+
+"What is new since the last audit?" is a diff, not a recollection:
+
+```bash
+# baseline, kept next to the project's audit history
+deps_audit.py . --online --format json --output gaara-deps-baseline.json
+
+# later: query again and compare the two reports
+deps_audit.py . --online --format json --output gaara-deps-today.json
+deps_audit.py --compare gaara-deps-baseline.json gaara-deps-today.json
+
+# or a window, for a weekly job
+deps_audit.py . --online --refresh --since 7d
+```
+
+`--since` drops every advisory published before the window: it is a delta view,
+never a full assessment, and the report declares the window and how many older
+advisories were left out. A scheduled job runs the delta and keeps the baseline;
+the complete run stays the source of truth. Nothing runs on its own — if nobody
+invokes the skill, nothing is checked.
+
 ### 4.2 Divergence between sources
 
 - OSV says affected, NVD has no CVE → treat it as affected (OSV is package-specific) and record the divergence.
