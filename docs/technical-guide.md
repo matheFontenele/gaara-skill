@@ -404,6 +404,7 @@ The skill must declare what it could not do. "Not executed" is a valid result; s
 - Analysis scripts are read-only and do not use `sudo`.
 - `deps_audit.py` is offline by default; only `--online` reaches OSV/NVD/KEV/EPSS.
 - `secrets_scan.py` makes no network call, never writes a matched value and reads only the files git would publish; ignored files are not opened.
+- `app_surface.py` reads source code only, sends no request and recognizes the Next.js App Router alone; on any other framework it performs no application check and says so first.
 - Secrets are redacted by default in `php_audit.py`, `log_triage.py`, `secrets_scan.py` and reports. Redaction is an extra protection, not a guarantee.
 - Changes require explicit approval in the same session, minimal scope, audit and rollback. The only write path is `f2b_guard.py`.
 - Gaara never installs tools, edits `sshd_config`, flushes jails, disables firewalls, deletes logs or runs destructive commands.
@@ -426,7 +427,7 @@ docker build -f tests/sandbox/Dockerfile -t gaara-sandbox .
 docker run --rm --network none gaara-sandbox
 ```
 
-The suite has **253 tests** covering log triage/redaction, incident response, PHP auditing, dependencies, committed secrets, developer-audience rendering, Fail2ban, hardening, assessment reports, report validation and saved reports. The sandbox uses `python:3.12-slim`, with no real Fail2ban and no access to the host.
+The suite has **271 tests** covering log triage/redaction, incident response, PHP auditing, dependencies, committed secrets, application surface, developer-audience rendering, Fail2ban, hardening, assessment reports, report validation and saved reports. The sandbox uses `python:3.12-slim`, with no real Fail2ban and no access to the host.
 
 Hermes smoke test, after installation:
 

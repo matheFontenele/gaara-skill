@@ -78,8 +78,11 @@ class TaxonomyTests(unittest.TestCase):
         import log_triage
         import secrets_scan
 
+        import app_surface
+
         producers = (set(log_triage.CATEGORIES) | set(deps_audit.SUPPLY_CHAIN_CATEGORIES)
-                     | set(secrets_scan.ALLOWED_CATEGORIES))
+                     | set(secrets_scan.ALLOWED_CATEGORIES)
+                     | set(app_surface.ALLOWED_CATEGORIES))
         for category in sorted(producers):
             errors = vr.validate_report(report(finding(category=category)))[0]
             self.assertEqual(errors, [], f"{category}: {errors}")
@@ -93,8 +96,11 @@ class TaxonomyTests(unittest.TestCase):
         import log_triage
         import secrets_scan
 
+        import app_surface
+
         producers = (set(log_triage.CATEGORIES) | set(deps_audit.SUPPLY_CHAIN_CATEGORIES)
-                     | set(secrets_scan.ALLOWED_CATEGORIES))
+                     | set(secrets_scan.ALLOWED_CATEGORIES)
+                     | set(app_surface.ALLOWED_CATEGORIES))
         missing = {
             category for category in producers
             if category not in vr.CLOSED_CATEGORIES and not vr.CVE_CATEGORY_RE.match(category)

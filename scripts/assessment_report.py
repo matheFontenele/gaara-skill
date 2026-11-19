@@ -208,7 +208,8 @@ def _safe_coverage(coverage: dict[str, Any]) -> dict[str, Any]:
         "manifests_parsed", "manifests_failed", "queried", "with_advisory",
         "docker_images", "files_scanned", "files_skipped", "tracked_only",
         "git_history_scanned", "public_keys_ignored", "include_tests",
-        "include_examples",
+        "include_examples", "framework", "application_checked", "route_files",
+        "mutating_routes", "without_auth_reference", "middleware_present",
     }
     return {
         key: value for key, value in coverage.items()
@@ -437,6 +438,15 @@ def _developer_tool_detail(report: dict[str, Any]) -> str:
             parts.append(f"host configuration, score {report['score']} out of 100")
     elif tool == "log_triage":
         parts.append("authentication and web logs, for signs of attack")
+    elif tool == "app_surface":
+        if not coverage.get("application_checked"):
+            parts.append(f"no application check ({coverage.get('framework', 'unknown framework')}"
+                         " is not supported by this version)")
+        else:
+            routes = coverage.get("route_files", 0)
+            mutating = coverage.get("mutating_routes", 0)
+            parts.append(f"{coverage.get('framework', 'app')}: "
+                         f"{routes} route file(s), {mutating} that change data")
     if not parts and coverage.get("files_scanned") is not None:
         parts.append(f"{coverage['files_scanned']} files")
     return ", ".join(parts) or "no coverage declared"

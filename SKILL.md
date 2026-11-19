@@ -44,7 +44,7 @@ Identify the profile before choosing a script. What does not apply is declared i
 
 | Signal | Profile | Runs | Does **not** run (goes to `not_evaluated`) |
 |---|---|---|---|
-| Web application repository, no host access (macOS, laptop, Vercel) | `app` | `deps_audit.py`, `secrets_scan.py`, `php_audit.py` when the code is PHP | `harden_check.py`, `log_triage.py`, `ir_triage.sh` — there are no host logs or SSH/firewall here |
+| Web application repository, no host access (macOS, laptop, Vercel) | `app` | `deps_audit.py`, `secrets_scan.py`, `app_surface.py` when the framework is Next.js, `php_audit.py` when the code is PHP | `harden_check.py`, `log_triage.py`, `ir_triage.sh` — there are no host logs or SSH/firewall here |
 | Linux server, with host access | `host` | `log_triage.py`, `harden_check.py`, `ir_triage.sh`, `deps_audit.py` on the deployed project | `php_audit.py` only if the code is available |
 | Legacy PHP application | `php` | `php_audit.py`, `deps_audit.py`, `legacy-stacks.md` | the rest, unless the request also covers the host or the logs |
 
@@ -65,6 +65,7 @@ Identify the profile before choosing a script. What does not apply is declared i
 | "does my project have any vulnerabilities?", "are there CVEs in the dependencies?", "how do we score on OWASP?", "where do I start?" | `references/appsec-assessment.md` + `scripts/deps_audit.py` |
 | "is my app safe?", "I built this with AI", "I don't know security — what should I fix first?" | `references/plain-language.md` + `scripts/assessment_report.py --audience developer` (+ the scanner route) |
 | "are there keys or passwords committed?", "I built this with AI — is anything exposed?", "check the repo for secrets" | `scripts/secrets_scan.py` (+ `references/appsec-assessment.md` §6 when exposure matters) |
+| "is my API open?", "does this route need a login?", "is CORS wrong?", "did I leak a key to the browser?" | `scripts/app_surface.py` + `references/appsec-assessment.md` §4.4 |
 | "where does this CVE come from?", "which source should I check?", "NVD, OSV, KEV, EPSS" | `references/vuln-sources.md` |
 | "generate an SBOM", "export SARIF", "what changed since the last assessment?" | `references/appsec-assessment.md` §12 + `scripts/deps_audit.py` |
 | "ban this IP", "block it", "fail2ban", "can I run this?" | `references/safe-operations.md` + `scripts/f2b_guard.py` |
@@ -97,6 +98,8 @@ A question about an EOL runtime in October 2026 **is** a question about PHP2Shel
 
 `deps_audit.py` does not cover Docker layers, proprietary binaries, non-PHP code or unknown flaws. Declare those items as **not assessed**, never as safe. Do not conclude that no vulnerability exists without declaring coverage.
 
+`app_surface.py` reads source code, not a running app: a handler with no visible authentication check is a signal to confirm, not proof that the route is open, because middleware or the caller may enforce it. It recognizes the Next.js App Router only; for any other framework it reports that **no application check was performed** and returns verdict `stable` with that gap first.
+
 `secrets_scan.py` matches known credential formats in the working tree. It does **not** read git history, does not test whether a credential is still active and does not prove the absence of a secret. A Supabase `anon` key and a Firebase web API key are public by design and must not be reported as leaks; a `service_role` key is reported with medium confidence, because it is only a leak when it reaches client-side code.
 
 ### Available scripts
@@ -109,12 +112,13 @@ A question about an EOL runtime in October 2026 **is** a question about PHP2Shel
 | `scripts/harden_check.py` | Linux posture: SSH, firewall, kernel, permissions, TLS, Docker, ports, updates and drift vs. baseline | No |
 | `scripts/deps_audit.py` | inventory/CVE, CycloneDX/SPDX SBOM, SARIF 2.1.0 and JSON comparison; network only with `--online` | No |
 | `scripts/secrets_scan.py` | committed credentials in the working tree: AWS, Stripe, GitHub, Slack, OpenAI, npm, Google, private keys, connection strings and Supabase `service_role`; never prints the value | No |
+| `scripts/app_surface.py` | Next.js App Router: mutating routes with no auth check in the file, open CORS, missing security headers, `dangerouslySetInnerHTML`, `NEXT_PUBLIC_*` names that should not ship to the browser | No |
 | `scripts/assessment_report.py` | summarizes saved JSON reports as Markdown or JSON; runs no analysis and uses no network; `--audience developer` puts the gaps before the findings | No |
 | `scripts/validate_report.py` | checks a JSON report before delivery: origin, evidence locator, taxonomy, CVE citation, counts | No |
 | `scripts/f2b_guard.py` | check/ban/unban/sweep in an existing jail, with allowlist, TTL, approval and auditing | **Yes** — only with `--execute` and `--approved-by` |
 | `scripts/save_log_report.py` | saves a Markdown log summary, only after confirmation (`--confirmed`) | **Yes** — private file |
 
-Usage details belong to the references for each route. Essential restrictions: `php_audit.py` redacts secrets by default; `secrets_scan.py` never writes a matched value, skips test and example files by default and reads only what git would publish (ignored files are not read); `harden_check.py` is read-only, does not use sudo and only computes a score with sufficient coverage; `deps_audit.py` is offline by default and only reaches sources with `--online`; `f2b_guard.py` is dry-run by default and changes require valid approval/configuration. Exit code `3` from `deps_audit.py` or `secrets_scan.py` means a high/critical finding.
+Usage details belong to the references for each route. Essential restrictions: `php_audit.py` redacts secrets by default; `secrets_scan.py` never writes a matched value, skips test and example files by default and reads only what git would publish (ignored files are not read); `harden_check.py` is read-only, does not use sudo and only computes a score with sufficient coverage; `deps_audit.py` is offline by default and only reaches sources with `--online`; `f2b_guard.py` is dry-run by default and changes require valid approval/configuration. Exit code `3` from `deps_audit.py`, `secrets_scan.py` or `app_surface.py` means a high/critical finding.
 
 ## 5. Standard flow
 
