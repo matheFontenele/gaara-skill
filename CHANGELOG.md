@@ -2,6 +2,16 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [Unreleased]
+
+### Fixed
+
+- **A 200 on a sensitive path is no longer an exposure by itself.** `log_triage.py` declared "Exposed configuration file" as critical with high confidence from the status code alone. On a live scan of a single-page front end that produced nine such findings, all false: `/.env`, `/.git/config` and `phpinfo` each returned the same 644-byte HTML. The access log already carries the response size, so the detector now separates a served file from a catch-all page — several distinct paths returning one body size, or a body the same size as this log's not-found page, is reported as "Sensitive path answered by a catch-all page" (`low`). A path whose body differs from both is still reported, with `medium` confidence and the body declared not inspected, because a status and a size are not a leak. An `Exposed configuration file` finding now also carries `confidence: low` when its body is the size of an ordinary page.
+
+### Changed
+
+- `references/detection-playbook.md` requires a body of its own before a 200 counts as exposure, and lists soft 404 as a false positive with a finding of its own. `references/behavioral-detection.md` follows.
+
 ## [3.2.1] — 2026-11-19
 
 ### Added

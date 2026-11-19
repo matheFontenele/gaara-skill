@@ -225,3 +225,96 @@ class TestCli(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+ACCESS = ('203.0.113.9 - - [24/Oct/2026:03:00:{second:02d} +0000] '
+          '"{method} {path} HTTP/1.1" {status} {size} "-" "sqlmap/1.7"')
+
+
+def access_log(lines: list[tuple[str, str, int, int]]) -> Path:
+    """Writes a temporary access log; each row is (method, path, status, size)."""
+    handle = tempfile.NamedTemporaryFile("w", suffix=".log", delete=False, encoding="utf-8")
+    for second, (method, path, status, size) in enumerate(lines):
+        handle.write(ACCESS.format(second=second, method=method, path=path,
+                                   status=status, size=size) + "\n")
+    handle.close()
+    return Path(handle.name)
+
+
+class TestSensitivePathResponse(unittest.TestCase):
+    """A 200 is not evidence that a file was served.
+
+    The live case this comes from: a single-page front end answered `/.env`,
+    `/.git/config` and `phpinfo` with the same 644-byte HTML, and the scanner
+    called all three critical exposures. The agent had to debunk them by hand.
+    """
+
+    def _result(self, rows: list[tuple[str, str, int, int]]) -> dict:
+        path = access_log(rows)
+        try:
+            proc = run(str(path))
+        finally:
+            path.unlink()
+        self.assertIn(proc.returncode, (0, 3), proc.stderr)
+        return json.loads(proc.stdout)
+
+    def _titles(self, result: dict) -> set[str]:
+        return {f["title"] for f in result["findings"]}
+
+    def test_one_page_for_every_path_is_not_an_exposure(self) -> None:
+        result = self._result([
+            ("GET", "/.env", 200, 644),
+            ("GET", "/.git/config", 200, 644),
+            ("GET", "/phpinfo", 200, 644),
+            ("GET", "/", 200, 644),
+        ])
+        self.assertNotIn("Exposed configuration file", self._titles(result))
+        self.assertIn("Sensitive path answered by a catch-all page", self._titles(result))
+        catch_all = next(f for f in result["findings"]
+                         if f["title"] == "Sensitive path answered by a catch-all page")
+        self.assertEqual(catch_all["severity"], "low")
+        self.assertIn("644", catch_all["observations"]["reason"])
+        # A soft 404 is not an incident, so the exit code says so.
+        self.assertEqual(result["summary"]["verdict"], "stable")
+
+    def test_the_not_found_page_size_is_enough_to_explain_a_200(self) -> None:
+        result = self._result([
+            ("GET", "/.env", 200, 153),
+            ("GET", "/.git/config", 404, 153),
+            ("GET", "/nada", 404, 153),
+        ])
+        self.assertNotIn("Exposed configuration file", self._titles(result))
+        self.assertIn("Sensitive path answered by a catch-all page", self._titles(result))
+
+    def test_a_body_of_its_own_is_still_reported_as_exposure(self) -> None:
+        result = self._result([
+            ("GET", "/.env", 200, 4096),
+            ("GET", "/produtos", 200, 512),
+            ("GET", "/nada", 404, 153),
+        ])
+        self.assertIn("Exposed configuration file", self._titles(result))
+        exposure = next(f for f in result["findings"]
+                        if f["title"] == "Exposed configuration file")
+        self.assertEqual(exposure["severity"], "critical")
+        # The body was never read, so the finding cannot claim high confidence.
+        self.assertNotEqual(exposure["confidence"], "high")
+        self.assertTrue(exposure["not_observed"])
+
+    def test_a_body_the_size_of_a_normal_page_is_not_called_certain(self) -> None:
+        result = self._result([
+            ("GET", "/.env", 200, 512),
+            ("GET", "/produtos", 200, 512),
+            ("GET", "/nada", 404, 153),
+        ])
+        exposure = next(f for f in result["findings"]
+                        if f["title"] == "Exposed configuration file")
+        self.assertEqual(exposure["confidence"], "low")
+        self.assertTrue(exposure["observations"]["body_matches_an_ordinary_page"])
+
+    def test_enumeration_without_a_200_is_unchanged(self) -> None:
+        result = self._result([
+            ("GET", path, 404, 153) for path in triage.SENSITIVE_PATHS[:12]
+        ])
+        self.assertIn("Sensitive path scan", self._titles(result))
+        self.assertNotIn("Exposed configuration file", self._titles(result))
+        self.assertEqual(result["summary"]["verdict"], "attention")

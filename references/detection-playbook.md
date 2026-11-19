@@ -139,15 +139,30 @@ T1110.004 (Credential Stuffing), T1078
 |---|---|
 | ≥ 50 requests / 1 min / IP with > 80% 404 | Medium |
 | ≥ 10 distinct sensitive paths / IP | Medium |
-| Any sensitive path returning **200** | High |
-| `/.git/config` or `/.env` with 200 | Critical |
+| A sensitive path returning **200** with a body of its own | High |
+| `/.git/config` or `/.env` with 200 and a body of its own | Critical |
+| Every sensitive path returning one identical body size | Low (catch-all page, nothing served) |
+
+**"A body of its own" is the part that decides it.** A front end that answers
+every unknown path with its own page returns 200 for `/.env` exactly as it does
+for a typo. Two checks separate the two cases, both from the access log alone:
+one body size across several different paths, or a body the same size as the
+not-found page. Neither is proof — a `.env` could be the same size — but a
+status and a size are not an exposure, and a report that calls them one is the
+report the client stops trusting after the first false positive.
 
 ### False positive
 - Legitimate SEO bot and crawler (check robots.txt and a consistent UA).
-- Your own team running an authorized scanner — **confirm before banning**.
+- An authorized scanner run by your own team — **confirm before banning**.
+- **Soft 404**: a single-page front end returns 200 and the same body for every
+  path. Confirm by fetching one path and checking the content-type before
+  calling it a leak. The same design blinds monitoring and every tool that
+  reads status codes, so it is worth reporting on its own.
 
 ### Action
-A scan alone rarely justifies a long ban. Short ban + check whether anything returned 200. What matters is not the scan, it is what the scan found.
+A scan alone rarely justifies a long ban. Short ban + check whether anything
+returned 200 **and a body that differs from the catch-all page**. What matters
+is not the scan, it is what the scan found.
 
 ### MITRE
 T1595 (Active Scanning), T1595.002 (Vulnerability Scanning)

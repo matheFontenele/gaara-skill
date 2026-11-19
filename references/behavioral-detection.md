@@ -80,7 +80,7 @@ Event A followed by B within a window. It is the most valuable detector and the 
 |---|---|
 | Failures → `Accepted` | Compromised credential — **critical**, not just a ban |
 | `POST /upload` 2xx → `GET` of the file | Probable webshell |
-| Path scan → access to a sensitive path with 200 | Reconnaissance that worked |
+| Path scan → a sensitive path returning 200 **with a body of its own** | Reconnaissance that worked |
 | `SIGSEGV` → `sh` child process | Runtime exploitation with execution |
 | Login failure → user creation → sudo | Post-compromise escalation |
 

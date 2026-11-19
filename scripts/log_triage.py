@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import base64
 import binascii
+from collections import Counter
 import json
 import platform
 import re
@@ -280,6 +281,50 @@ def decoded(path: str) -> str:
     return unquote(unquote(path))
 
 
+def response_size(event: Event) -> int | None:
+    """Body size from the access log, or None when the format omits it."""
+    raw = str(event.data.get("size", "")).strip()
+    return int(raw) if raw.isdigit() else None
+
+
+def _ordinary_page_size(items: list[Event]) -> int | None:
+    """The body size this server serves for a normal page, not a sensitive path."""
+    sizes = Counter(
+        size for event in items
+        if event.data["status"] == 200 and not is_sensitive(decoded(event.data["path"]))
+        for size in [response_size(event)] if size is not None
+    )
+    return sizes.most_common(1)[0][0] if sizes else None
+
+
+def catch_all_explanation(ok_hits: list[Event], items: list[Event]) -> str | None:
+    """Why a 200 on a sensitive path may not mean a file was served.
+
+    A front end that answers every unknown path with its own page returns 200
+    for `/.env` exactly as it does for a typo, and a scan of it looks like nine
+    exposures. Two things separate that from a real file: several different
+    paths returning one identical body, and a body the same size as this log's
+    not-found page. Neither reads the body, which is why this is a warning
+    about what was seen and not a verdict about what was served.
+    """
+    sizes = {response_size(event) for event in ok_hits}
+    if None in sizes:
+        return None
+    missing = Counter(
+        size for event in items if event.data["status"] in (403, 404)
+        for size in [response_size(event)] if size is not None
+    )
+    not_found = missing.most_common(1)[0][0] if missing else None
+    if not_found is not None and not_found in sizes:
+        return (f"the response is {not_found} bytes, the same size as this log's "
+                f"not-found page")
+    paths = {decoded(event.data["path"]).split("?")[0] for event in ok_hits}
+    if len(paths) >= 2 and len(sizes) == 1:
+        return (f"{len(paths)} different paths returned 200 with a "
+                f"{next(iter(sizes))}-byte body, which is one page served for every path")
+    return None
+
+
 def max_in_window(times: list[datetime], window: timedelta) -> int:
     if not times:
         return 0
@@ -471,21 +516,50 @@ def detect_web(events: list[Event]) -> list[dict[str, Any]]:
         peak = max_in_window([e.ts for e in items if e.ts], timedelta(minutes=1))
 
         if ok_hits:
-            critical = any(".env" in e.data["path"] or ".git" in e.data["path"] for e in ok_hits)
-            findings.append(finding(
-                title="Sensitive path accessible" if not critical else "Exposed configuration file",
-                category="detection/scan-enumeration",
-                severity="critical" if critical else "high",
-                confidence="high",
-                evidence_items=[evidence(e.source, e.line_no, e.raw) for e in ok_hits[:3]],
-                impact="Sensitive content returned successfully. Credentials or source code may have been read.",
-                action="escalate",
-                target=ip,
-                observations={"count": len(ok_hits), "actors": [ip],
-                              "paths": sorted({e.data["path"] for e in ok_hits})[:10]},
-                not_observed=[],
-                mitre=["T1595.002"],
-            ))
+            catch_all = catch_all_explanation(ok_hits, items)
+            if catch_all:
+                findings.append(finding(
+                    title="Sensitive path answered by a catch-all page",
+                    category="detection/scan-enumeration",
+                    severity="low",
+                    confidence="high",
+                    evidence_items=[evidence(e.source, e.line_no, e.raw) for e in ok_hits[:3]],
+                    impact="A 200 here does not show that a file was served: " + catch_all
+                           + ". The same behaviour hides a real exposure from monitoring and "
+                             "from every tool that trusts a status code.",
+                    action="monitor",
+                    target=ip,
+                    observations={"count": len(ok_hits), "actors": [ip],
+                                  "paths": sorted({e.data["path"] for e in ok_hits})[:10],
+                                  "reason": catch_all},
+                    not_observed=["the response body and content-type are not in this log format",
+                                  "no path was fetched from an authorised vantage point"],
+                    mitre=["T1595.002"],
+                ))
+            else:
+                critical = any(".env" in e.data["path"] or ".git" in e.data["path"] for e in ok_hits)
+                sizes = {response_size(e) for e in ok_hits}
+                ordinary = _ordinary_page_size(items)
+                like_a_page = ordinary is not None and ordinary in sizes
+                findings.append(finding(
+                    title="Sensitive path accessible" if not critical else "Exposed configuration file",
+                    category="detection/scan-enumeration",
+                    severity="critical" if critical else "high",
+                    # The body was not read, so this is a status and a size, not an exposure.
+                    confidence="low" if like_a_page else "medium",
+                    evidence_items=[evidence(e.source, e.line_no, e.raw) for e in ok_hits[:3]],
+                    impact="A sensitive path returned 200, but no body was inspected: whether "
+                           "the file was served is unconfirmed. Fetch one path from an "
+                           "authorised vantage point and check the content-type before "
+                           "treating this as a leak.",
+                    action="investigate",
+                    target=ip,
+                    observations={"count": len(ok_hits), "actors": [ip],
+                                  "paths": sorted({e.data["path"] for e in ok_hits})[:10],
+                                  "body_matches_an_ordinary_page": like_a_page},
+                    not_observed=["the response body and content-type are not in this log format"],
+                    mitre=["T1595.002"],
+                ))
         elif len(distinct_paths) >= 10 or (peak >= 50 and total and not_found / total > 0.8):
             sample = hits[0] if hits else items[0]
             findings.append(finding(
