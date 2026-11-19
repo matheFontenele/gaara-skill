@@ -136,5 +136,7 @@ one document: the gap section loses its force.
 2. The "what I did not check" section is non-empty and above the first finding.
 3. No sentence claims safety, and no CVE appears in a title.
 4. Anything written by you, not by a scanner, is labelled as reasoning and left
-   out of the counts.
+   out of the counts — unless you read it at a `file:line` and quoted the line,
+   in which case it is `agent-confirmed`, enters the counts, and is verified
+   with `validate_report.py --root`.
 5. The next step is a single action, and it says whether it changes anything.

@@ -64,7 +64,7 @@ except ModuleNotFoundError:  # pragma: no cover - older environment
 
 SCHEMA_VERSION = "1.2"
 SCRIPT_ORIGIN = "script"
-GAARA_VERSION = "3.4.0"
+GAARA_VERSION = "3.5.0"
 TOOL = "deps_audit"
 USER_AGENT = f"gaara-deps-audit/{GAARA_VERSION} (+https://github.com/matheFontenele/gaara-skill)"
 EXCERPT_MAX = 500
@@ -1776,7 +1776,8 @@ def build_result(*, inventory: Inventory, hits: list[Hit], sources: list[SourceM
                  skipped_ecosystems: list[str], not_evaluated: list[str],
                   internet_exposed: bool, epss_threshold: float,
                   max_findings: int, online: bool, manifests_skipped_examples: int = 0,
-                  manifests_skipped_tests: int = 0) -> dict[str, Any]:
+                  manifests_skipped_tests: int = 0,
+                  dependencies_dev_excluded: int = 0) -> dict[str, Any]:
     findings = inventory_findings(inventory, root)
     retrieved_at = next((s.retrieved_at for s in sources
                          if s.name.startswith("OSV") and s.retrieved_at), None)
@@ -1852,6 +1853,7 @@ def build_result(*, inventory: Inventory, hits: list[Hit], sources: list[SourceM
         "dependencies": len(inventory.packages),
         "dependencies_unpinned": len(inventory.unpinned),
         "dependencies_resolved_by_workspace_lock": inventory.ranges_resolved_by_workspace_lock,
+        "dependencies_dev_excluded": dependencies_dev_excluded,
         "manifests_skipped_examples": manifests_skipped_examples,
         "manifests_skipped_tests": manifests_skipped_tests,
         "docker_images": len(inventory.docker_images),
@@ -2300,6 +2302,9 @@ def render_markdown(result: dict[str, Any]) -> str:
         f"| Without a resolved version | {coverage.get('dependencies_unpinned', 0)} |",
         f"| Queried at the sources | {coverage.get('queried', 0)} |",
         f"| Dependency entries with an advisory | {coverage.get('with_advisory', 0)} |",
+        *([f"| Dev-scope packages not evaluated (--include-dev) | "
+           f"{coverage['dependencies_dev_excluded']} |"]
+          if coverage.get("dependencies_dev_excluded") else []),
         "",
         "**Sources queried:**",
         "",
@@ -2485,7 +2490,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                                                            args.include_examples, args.include_tests)
 
     inventory = build_inventory(root, files)
+    # The dev filter changes the dependency count, and the count changes the
+    # finding count. A run that drops scope without saying so produces a report
+    # nobody can compare with the previous one, so the number is kept.
+    dev_excluded = 0
     if not args.include_dev:
+        dev_scope = [p for p in inventory.packages if p.scope == "dev"]
+        dev_excluded = len(dev_scope)
         inventory.packages = [p for p in inventory.packages if p.scope != "dev"]
 
     if args.os_packages:
@@ -2515,6 +2526,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         not_evaluated.append(
             f"{skipped_tests} manifests in test directories were not read "
             "(--include-tests to include them); their dependencies were not inventoried"
+        )
+    if dev_excluded:
+        not_evaluated.append(
+            f"{dev_excluded} dev-scope package(s) were inventoried and left out of the "
+            "evaluation (--include-dev includes them); they were not queried"
         )
     if inventory.docker_images:
         not_evaluated.append("Docker image layers: no scanner (Trivy/Grype) in this version")
@@ -2550,6 +2566,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     queried = 0
     skipped: list[str] = []
 
+    since = parse_since(args.since, now)
+    if since is not None and not (args.online and inventory.packages):
+        not_evaluated.append(
+            f"advisory window not applied: --since {args.since} filters advisories from a "
+            "query, and no advisory source was queried in this run"
+        )
+
     if args.online and inventory.packages:
         cache_dir = Path(args.cache_dir or os.path.expanduser("~/.cache/gaara"))
         try:
@@ -2575,7 +2598,6 @@ def main(argv: Sequence[str] | None = None) -> int:
                 hits.append(parse_osv_vuln(vuln, index[position]))
         queried = min(len(osv_results), len(index))
 
-        since = parse_since(args.since, now)
         if since is not None:
             dropped = [h for h in hits if not _published_after(h, since)]
             hits = [h for h in hits if _published_after(h, since)]
@@ -2624,6 +2646,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         "truncated": len(files) >= args.max_files,
         "manifests_visited": len(files),
         "max_findings": args.max_findings,
+        # The scope choices below change what is counted. Without them two
+        # reports of the same tree look contradictory and neither says why.
+        "include_dev": args.include_dev,
+        "include_examples": args.include_examples,
+        "include_tests": args.include_tests,
+        "since": since.date().isoformat() if since is not None else None,
+        "online": args.online,
     }
 
     result = build_result(
@@ -2634,6 +2663,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         epss_threshold=args.epss_threshold, max_findings=args.max_findings,
         online=args.online,
         manifests_skipped_examples=skipped_examples, manifests_skipped_tests=skipped_tests,
+        dependencies_dev_excluded=dev_excluded,
     )
 
     errors = validate(result)

@@ -28,6 +28,7 @@ SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 SEVERITY_LABEL = {"critical": "Critical", "high": "High", "medium": "Medium", "low": "Low"}
 
 ORIGIN_SCRIPT = "script"
+ORIGIN_AGENT = "agent-confirmed"
 ORIGIN_INFERRED = "inferred"
 ORIGIN_LEGACY = "legacy"
 NO_APPROVAL = {"none", "monitor", "investigate", "escalate"}
@@ -51,14 +52,15 @@ def md(value: Any, limit: int = 400) -> str:
 
 
 def origin_of(finding: dict[str, Any]) -> str:
-    """`script` = produced by a scanner, `inferred` = written by the agent.
+    """`script` = scanner output, `agent-confirmed` = agent read the artifact,
+    `inferred` = agent reasoning.
 
     Schema 1.0/1.1 reports predate the field; they are treated as `legacy` and
     counted as script output, but the summary declares that provenance was not
     stated by the report.
     """
     value = str(finding.get("origin", "")).strip().lower()
-    if value in {ORIGIN_SCRIPT, ORIGIN_INFERRED}:
+    if value in {ORIGIN_SCRIPT, ORIGIN_AGENT, ORIGIN_INFERRED}:
         return value
     return ORIGIN_LEGACY
 
@@ -85,14 +87,14 @@ def load_report(spec: str) -> tuple[str, dict[str, Any]]:
         raise ValueError(f"{label}: findings must be a list")
     if not isinstance(report.get("scan", {}), dict) or not isinstance(report.get("summary", {}), dict):
         raise ValueError(f"{label}: invalid scan/summary structure")
-    if str(report.get("schema_version", "")) == "1.2":
+    if str(report.get("schema_version", "")) in {"1.2", "1.3"}:
         for index, finding in enumerate(report.get("findings", []), 1):
             if not isinstance(finding, dict):
                 raise ValueError(f"{label}: finding {index} is not an object")
             if origin_of(finding) == ORIGIN_LEGACY:
                 raise ValueError(
                     f"{label}: finding {finding.get('id') or index} has no origin; "
-                    "schema 1.2 requires script or inferred"
+                    "schema 1.2+ requires script, agent-confirmed or inferred"
                 )
     return label, report
 
@@ -250,7 +252,7 @@ def build_assessment(reports: list[tuple[str, dict[str, Any]]],
             "project": plain(scan.get("project") or scan.get("host") or "", 120),
             "finished_at": plain(scan.get("finished_at", ""), 40),
             "schema_version": plain(schema_version or "undeclared", 16),
-            "provenance_declared": schema_version == "1.2",
+            "provenance_declared": schema_version in {"1.2", "1.3"},
             "finding_records": len(findings),
             "coverage": _safe_coverage(coverage),
             "scan_limits": scan_limits,
@@ -336,6 +338,8 @@ def build_assessment(reports: list[tuple[str, dict[str, Any]]],
     ))
     script_findings = [item for item in findings if item["origin"] != ORIGIN_INFERRED]
     inferred_findings = [item for item in findings if item["origin"] == ORIGIN_INFERRED]
+    agent_findings = [item for item in findings if item["origin"] == ORIGIN_AGENT]
+    script_only = [item for item in findings if item["origin"] == ORIGIN_SCRIPT]
     for item in script_findings:
         counts[item["severity"]] += 1
     findings = script_findings
@@ -354,6 +358,9 @@ def build_assessment(reports: list[tuple[str, dict[str, Any]]],
     if inferred_findings:
         headline += (f" In addition, {len(inferred_findings)} item(s) were written by the agent's reasoning, "
                      "not by a scanner; they are listed separately and are not included in the severity counts.")
+    if agent_findings:
+        headline += (f" {len(agent_findings)} item(s) were confirmed by the agent reading the "
+                     "cited file:line; they are included in the counts, and the quoted line can be re-read.")
     legacy_reports = [r["label"] for r in report_summaries if not r["provenance_declared"]]
     if legacy_reports:
         headline += (" The following report(s) do not declare the origin of their findings "
@@ -384,8 +391,10 @@ def build_assessment(reports: list[tuple[str, dict[str, Any]]],
             "reports_received": len(reports),
             "unique_findings": len(findings),
             "unique_inferred": len(inferred_findings),
+            "unique_agent_confirmed": len(agent_findings),
             "provenance": {
-                ORIGIN_SCRIPT: len(findings),
+                ORIGIN_SCRIPT: len(script_only),
+                ORIGIN_AGENT: len(agent_findings),
                 ORIGIN_INFERRED: len(inferred_findings),
                 "reports_without_declared_origin": legacy_reports,
             },
@@ -407,6 +416,7 @@ def build_assessment(reports: list[tuple[str, dict[str, Any]]],
             "A local report does not confirm the deployed version, real exposure, use of a vulnerable feature or exploitation.",
             "A finding missing from a report does not prove remediation; compare scope, coverage, date and sources.",
             "Items marked as written by the agent are reasoning, not observation: they carry no scanner evidence and are excluded from the severity counts.",
+            "Items marked agent-confirmed were read by the agent at the cited file:line and are included in the counts; this summary does not re-read the line.",
         ],
     }
 
@@ -602,6 +612,11 @@ def render_developer_markdown(assessment: dict[str, Any]) -> str:
         "",
     ]
     lines += _developer_checked(assessment) or ["- No scanner report was provided."]
+    confirmed = assessment["summary"].get("unique_agent_confirmed")
+    if confirmed:
+        lines.append(f"- {confirmed} finding(s) were confirmed by reading the file at the cited "
+                     "line, not by a scanner; the quoted line is in the technical report and can "
+                     "be re-read.")
 
     lines += ["", "## What I did not check", "",
               "Read this before the findings. Everything below can be true while one of "

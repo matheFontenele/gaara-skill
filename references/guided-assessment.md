@@ -13,7 +13,7 @@ Use this routine when the person already has Gaara reports and needs to understa
 
 `assessment_report.py` is a report assembler, not a scanner. It reads only the specified JSON files, does not open the project or the host, makes no external queries and changes no system. The summary never replaces the original reports.
 
-Findings declared as `origin: inferred` are listed in a separate section, outside the severity counts, and cannot carry an action that changes the system. The assembler refuses a `1.2` report whose findings do not declare `origin`: without it, a hand-written finding and a scanner result look the same in the summary.
+Findings declared as `origin: inferred` are listed in a separate section, outside the severity counts, and cannot carry an action that changes the system. `origin: agent-confirmed` (schema 1.3) is the middle case: the agent read the file and quoted the line, so the item is a fact and enters the counts — but the summary says so, and `validate_report.py --root` re-reads the quote. The assembler refuses a `1.2`/`1.3` report whose findings do not declare `origin`: without it, a hand-written finding and a scanner result look the same in the summary.
 
 ## Scoping
 

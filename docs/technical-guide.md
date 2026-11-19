@@ -244,7 +244,7 @@ A report is a claim about someone's system, so it is checked before it circulate
 python3 "$GAARA_HOME/scripts/validate_report.py" report.json
 ```
 
-Every finding declares `origin`: `script` when a scanner produced it, `inferred` when the agent reasoned about it. Only `script` findings enter the severity counts, and an `inferred` finding never carries an action that changes the system. The validator also refuses a CVE cited in the prose that does not appear in the evidence, evidence without a `locator`, an advisory without a URL and a retrieval date, and counts that do not match the findings. `save_log_report.py --report report.json` runs the same check before writing.
+Every finding declares `origin`: `script` when a scanner produced it, `agent-confirmed` (schema 1.3) when the agent read the cited `file:line` and quoted it, `inferred` when the agent reasoned about it. Observed findings (`script` + `agent-confirmed`) enter the severity counts; an `inferred` finding never does and never carries an action that changes the system. The validator also refuses an `agent-confirmed` finding without a line locator and an excerpt, and with `--root` it re-reads each quoted line; it refuses a CVE cited in the prose that does not appear in the evidence, evidence without a `locator`, an advisory without a URL and a retrieval date, and counts that do not match the findings. `save_log_report.py --report report.json` runs the same check before writing.
 
 ### 3.11 License verification
 
@@ -252,7 +252,7 @@ A purchased license is a signed JSON file; nothing about it needs a server.
 
 ```bash
 python3 "$GAARA_HOME/scripts/license_check.py" buyer.json
-python3 "$GAARA_HOME/scripts/license_check.py" buyer.json --package gaara-3.4.0.tar.gz
+python3 "$GAARA_HOME/scripts/license_check.py" buyer.json --package gaara-3.5.0.tar.gz
 ```
 
 The signature is Ed25519 over the canonical form of `payload` (`json.dumps`, sorted keys, no whitespace, UTF-8), verified by `scripts/ed25519.py`, which implements RFC 8032 with the standard library and imports no network module. Exit codes are `0` valid, `1` invalid, `2` usage. When the signature fails, every field is printed as a claim rather than as fact, and an update window that has ended is a warning, not a failure: the license still covers the version the buyer received. Issuing is seller-side (`scripts/license_sign.py keygen` and `issue`) and `keygen` refuses to write the private key inside the repository.
@@ -262,7 +262,7 @@ The signature is Ed25519 over the canonical form of `payload` (`json.dumps`, sor
 The archive a buyer receives is produced by a script, because a digest that cannot be reproduced is not evidence:
 
 ```bash
-python3 scripts/package_build.py            # dist/gaara-3.4.0.tar.gz
+python3 scripts/package_build.py            # dist/gaara-3.5.0.tar.gz
 python3 scripts/package_build.py --output dist --allow-dirty --skip-key-check
 ```
 
@@ -370,6 +370,8 @@ python3 "$GAARA_HOME/scripts/deps_audit.py" --compare /tmp/before.json /tmp/afte
 ```
 
 SBOMs reflect only the recognized inventory; they do not invent hashes, licenses or relationships the scanner did not observe. SARIF exports findings, and the comparison does not prove a change in the deployed environment.
+
+A comparison is only as good as its two scopes matching. Every run writes its choices into `scan.limits` — `include_dev`, `include_examples`, `include_tests`, `since`, `online` — and `--since` and dev exclusion are off by default. When a count falls between two reports of the same tree, read those five fields first: a filter that removed packages or advisories explains the difference, and a report that dropped dev scope carries the number in `coverage.dependencies_dev_excluded`. A count that changes with the same `limits` is a defect worth reporting, not a result to explain away.
 
 Two limits belong with every result. The list of findings is capped (`--max-findings`, 200 by default) while the severity counts are not: `summary.listing` states the total, how many rows are shown and whether the list was truncated, so read the counts, not the row count. And for Go, the inventory comes from `go.mod` (the build list); `go.sum` is read only when no `go.mod` sits beside it, because it records every version ever downloaded.
 
@@ -571,8 +573,12 @@ Main references:
 | `deps_audit.py` fails with 429 | NVD rate limit | use `NVD_API_KEY`, `--nvd off` or `--offline` with cache |
 | Dependency report says "not assessed" | source unavailable, Docker image or non-PHP code | correct behavior; see `coverage.sources[].error` |
 | Comparison lists no components | old reports without `summary.coverage.inventory` | generate both reports in JSON with the current version |
+| Two runs over the same tree disagree on the dependency count | different scope or window, not a parser defect | compare `scan.limits.include_dev`, `include_examples`, `include_tests`, `since` and `online` before comparing `counts`; a run that dropped dev scope declares it in `coverage.dependencies_dev_excluded` and in `not_evaluated` |
 | Baseline refused | invalid JSON, wrong version or symlink | regenerate with `--write-baseline` into a regular file |
 | Agent without shell does not execute | harness without a terminal | receive the command and run it manually; do not accept simulated output |
+| `validate_report.py` says `agent-confirmed requires schema 1.3` | a 1.2 report carrying the new origin | set `schema_version` to `1.3`, or file the item as `inferred` if it was reasoning |
+| `validate_report.py` warns "quote(s) not re-read" | no `--root` was given | pass `--root <project>`; the warning is the declared gap, not a failure |
+| `agent-confirmed` quote "does not match the file text" | wrong line, edited file, or a paraphrase | quote the line as it is; a conclusion drawn from it belongs in `inferred` |
 
 ---
 

@@ -2,6 +2,29 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.5.0] — 2026-11-19
+
+### Fixed
+
+- **The most reliable finding the agent could produce had no origin of its own.** When the agent opens `config/database.php` and reads a committed password on line 42, that is an observation: anyone can re-open the file and see it. The schema only accepted `script` (a scanner matched a pattern) or `inferred` (the agent reasoned). Filed as `inferred`, the finding left the severity counts and could not carry `rotate-credential` — the one action a committed credential needs; filed as `script`, it would have been a lie about who produced it. Schema `1.3` adds `origin: agent-confirmed`: the finding must carry a `code` or `command` evidence item with a line locator and the excerpt taken from that line, it enters the counts, and `validate_report.py --root <project>` re-opens the file and matches the quote. Redaction survives verification: masked runs are ignored and the surrounding statement is matched, while an excerpt that is entirely masked is rejected because it proves nothing.
+- **A quote nobody could check could pass as evidence.** With `--root`, a quote that is not on the cited line, a path outside the project, an absolute path, or a line past the end of the file are validation errors. Without `--root` the report still validates — the validator opens no file it was not given — but the warnings declare how many agent-confirmed quotes were not re-read, so the gap is stated instead of assumed.
+- **Two runs over the same lockfile produced different counts and neither report said why.** `--include-dev`, `--include-examples`, `--include-tests` and `--since` change how many packages and advisories are evaluated, and none of them was recorded in the output: the default and the `--include-dev` run of the same `composer.lock` gave `dependencies: 108` and `149` with byte-for-byte identical `scan.limits`. A reader comparing a production report with a local one could not tell a scope difference from a scanner defect — and the honest answer to "why do these disagree?" was "the file does not say". `scan.limits` now declares `include_dev`, `include_examples`, `include_tests`, `since` and `online`; the dev filter also reports `coverage.dependencies_dev_excluded` and a `not_evaluated` note carrying the number, because a filter that removes 41 packages has to leave a trace in the file that counted them. `--since` with no source queried is declared as not applied instead of filtering nothing in silence.
+- **Measured on a public `composer.lock`** (`firefly-iii/firefly-iii@5.7.0`, 108 runtime + 41 dev): default `dependencies: 108`, `--include-dev` `149`; online default `82 findings {3,33,34,12}`, `--include-dev` `85 {3,34,36,12}` — same file, same tree, two different counts, and before this fix no field to explain either.
+
+### Added
+
+- `validate_report.py --root <directory>`: re-reads every `agent-confirmed` code excerpt against `source:locator`.
+- `origin: agent-confirmed` in `references/finding-schema.md` §3.2.1, with the rule that separates the fact (the quoted line) from the conclusion drawn from it (still `inferred`), and a worked example.
+- `assessment_report.py` counts `agent-confirmed` separately in `summary.provenance` and `summary.unique_agent_confirmed`, names it in the headline, and states in the developer report that those items were read at the cited line, not produced by a scanner.
+- `deps_audit.py`: `scan.limits.include_dev`, `include_examples`, `include_tests`, `since` and `online`, plus `coverage.dependencies_dev_excluded`, and a row in the Markdown coverage table, so two reports of the same tree can be compared by the fields that decide what was counted.
+
+### Behaviour worth knowing
+
+- A `1.2` report is unchanged: two origin values, counts over `script` only. `agent-confirmed` requires `1.3`, and the validator says so instead of silently accepting the value.
+- `summary.counts` now covers the observed findings — `script` plus `agent-confirmed` — and still excludes `inferred`. The rule is "observation counts, reasoning does not", not "only a tool can be right".
+- A conclusion read into the code stays `inferred`: "this route is unauthenticated because the middleware is disabled" is not `agent-confirmed` until the disabled line is quoted next to it.
+- **Compare reports by their `limits`, not by their totals.** Two dependency reports of the same project are comparable only when `include_dev`, `include_examples`, `include_tests`, `since` and `online` agree. The default drops dev scope and applies no advisory window; a run that changes either says so in `scan.limits`, and the number it removed is in `coverage` and `not_evaluated`.
+
 ## [3.4.0] — 2026-11-19
 
 Measured on `supabase/supabase` at `81d5e23` (18,322 tracked files), a repository with no application of its own: every finding below was a false positive that a buyer would have had to debunk by hand. OWASP crAPI was re-run to prove the suppression did not hide real findings.

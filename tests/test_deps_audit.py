@@ -615,6 +615,51 @@ class EndToEndTests(unittest.TestCase):
                     for f in result["findings"] if f["category"].startswith("cve/")}
         self.assertNotIn("jsdom", packages)
 
+    def test_dev_exclusion_is_declared_so_two_reports_can_be_compared(self) -> None:
+        # The same tree, two scope choices, two different counts. If the report
+        # does not say which choice it made, a reader compares them as if they
+        # measured the same thing.
+        _, runtime_only = self._run([])
+        _, with_dev = self._run(["--include-dev"])
+        self.assertIs(runtime_only["scan"]["limits"]["include_dev"], False)
+        self.assertIs(with_dev["scan"]["limits"]["include_dev"], True)
+        dropped = runtime_only["summary"]["coverage"]["dependencies_dev_excluded"]
+        self.assertGreater(dropped, 0)
+        self.assertEqual(with_dev["summary"]["coverage"]["dependencies_dev_excluded"], 0)
+        self.assertGreater(with_dev["summary"]["coverage"]["dependencies"],
+                           runtime_only["summary"]["coverage"]["dependencies"])
+        self.assertTrue(any("--include-dev" in note for note in
+                            runtime_only["summary"]["coverage"]["not_evaluated"]))
+        self.assertFalse(any("--include-dev" in note for note in
+                             with_dev["summary"]["coverage"]["not_evaluated"]))
+
+    def test_scope_choices_are_declared_in_limits(self) -> None:
+        _, report = self._run([])
+        limits = report["scan"]["limits"]
+        for key in ("include_dev", "include_examples", "include_tests", "since", "online"):
+            self.assertIn(key, limits)
+        self.assertIs(limits["online"], True)
+        self.assertIsNone(limits["since"])
+
+    def test_dev_exclusion_appears_in_the_markdown_coverage(self) -> None:
+        code, out, err = run_main([str(CORPUS), "--offline", "--format", "md"])
+        self.assertEqual(code, 0, err)
+        self.assertIn("Dev-scope packages not evaluated", out)
+
+    def test_since_window_lands_in_limits(self) -> None:
+        _, report = self._run(["--since", "30d"])
+        self.assertRegex(report["scan"]["limits"]["since"], r"^\d{4}-\d{2}-\d{2}$")
+
+    def test_since_offline_is_declared_as_not_applied(self) -> None:
+        # A window that filters nothing looks exactly like a clean result.
+        code, out, err = run_main([str(CORPUS), "--since", "30d", "--offline",
+                                   "--format", "json"])
+        self.assertEqual(code, 0, err)
+        report = json.loads(out)
+        self.assertRegex(report["scan"]["limits"]["since"], r"^\d{4}-\d{2}-\d{2}$")
+        self.assertTrue(any("not applied" in note
+                            for note in report["summary"]["coverage"]["not_evaluated"]))
+
     def test_validation_rejects_broken_coverage(self) -> None:
         _, result = self._run([])
         result["summary"]["coverage"]["manifests_failed"] += 1

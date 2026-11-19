@@ -135,6 +135,8 @@ PHP is statically analyzed in full; the Next.js App Router and the Supabase sche
 
 `secrets_scan.py` matches known credential formats in the files git would publish. State its limits with the result: git history is not read, no provider is contacted, and a credential found is reported by `file:line` with a hash, never with the value. Documentation, example and test files are skipped by default and the two counts are declared; a hit inside a file read through `--include-examples`/`--include-tests` is `low`. A PEM header with no plausible base64 body is a placeholder in a template or a doc comment, not a key. A Supabase `anon` key, a `sb_publishable_` key or a Firebase web API key is public by design; `service_role` and `sb_secret_` are server secrets, and `service_role` matters only when it reaches client-side code. A JWT whose payload carries `iss: supabase-demo` is the demo key published in the Supabase docs: it only works against a local stack with the default demo secret and is reported `low`.
 
+Reading the code yourself produces findings the scripts do not cover. File them as `agent-confirmed` (schema 1.3), not as `inferred`: quote the line, keep the `file:line`, mask the value, and validate with `validate_report.py --root <project>` so the quote is re-read. A pattern you recognized but did not locate stays `inferred` — "this looks like a SQL injection built from a template" without the concatenation line is a hypothesis, and the report says so.
+
 ---
 
 ## 5. OWASP Top 10:2025 — declared coverage

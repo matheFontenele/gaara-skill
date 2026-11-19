@@ -9,18 +9,25 @@ uses no network.
 What it verifies:
 
 - the schema version and the mandatory blocks (`scan`, `findings`, `summary`);
-- `origin` on every finding (schema 1.2): `script` or `inferred`;
+- `origin` on every finding (schema 1.2+): `script`, `agent-confirmed` (1.3) or
+  `inferred`;
 - severity, confidence, category and action against the closed lists;
 - at least one evidence item per finding, each with a `locator`;
 - advisory/API evidence with a direct URL and a retrieval date;
 - every CVE/GHSA cited in the narrative appears somewhere in the evidence;
-- `summary.counts` adds up, and counts only script-origin findings;
+- `summary.counts` adds up, and covers the observed findings only (`script`, and
+  `agent-confirmed` from 1.3); reasoning stays outside;
+- an `agent-confirmed` finding carries a code/command evidence item with a line
+  locator and a non-empty excerpt; with `--root <dir>` the excerpt is re-read
+  against the file at `source:locator`, so the quote cannot be invented;
 - correlations point to findings that exist;
-- a finding written by the agent never carries an action that changes the system.
+- a finding written by the agent's reasoning never carries an action that
+  changes the system.
 
 Usage:
     python3 validate_report.py report.json
     python3 validate_report.py --input report.json --input other.json
+    python3 validate_report.py report.json --root /path/to/project
     python3 validate_report.py report.json --json
 
 Exit codes: 0 valid | 1 invalid | 2 usage or unreadable file.
@@ -39,11 +46,23 @@ from urllib.parse import urlparse
 VERSION = "1.0.0"
 MAX_INPUT_BYTES = 64 * 1024 * 1024
 
-SCHEMA_VERSIONS = {"1.0", "1.1", "1.2"}
+SCHEMA_VERSIONS = {"1.0", "1.1", "1.2", "1.3"}
 SEVERITIES = ("critical", "high", "medium", "low")
 CONFIDENCES = ("high", "medium", "low")
-ORIGINS = ("script", "inferred")
+ORIGINS_12 = ("script", "inferred")
+ORIGINS = ("script", "agent-confirmed", "inferred")
+COUNTED = {"script", "agent-confirmed"}
 SOURCE_TYPES = {"log", "code", "command", "api", "advisory"}
+CODE_TYPES = {"code", "command"}
+# `34`, `line 34`, `lines 34-51`, `config/app.php:34`: the number is what makes
+# a code locator re-readable. A bare file name is not a locator.
+LINE_RE = re.compile(r"\d+")
+RANGE_RE = re.compile(r"(\d+)\s*[-–]\s*(\d+)")
+# A redacted excerpt keeps the surrounding statement and hides the value. The
+# verifier matches the literal segments and ignores the masked runs, so a
+# redacted quote is still checkable — and a fully masked one is not.
+REDACTION_RE = re.compile(r"(?:[*]{2,}|…+|\[redacted\]|<redacted>)", re.IGNORECASE)
+MIN_QUOTE_CHARS = 3
 
 ACTIONS = {
     "none", "monitor", "investigate", "escalate",
@@ -202,7 +221,102 @@ def is_http(url: str) -> bool:
     return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
 
 
+def line_span(locator: str) -> tuple[int, int] | None:
+    """The line or line range in a locator — the last number group wins."""
+    matches = list(re.finditer(r"(\d+)(?:\s*[-–]\s*(\d+))?", locator))
+    if not matches:
+        return None
+    match = matches[-1]
+    start = int(match.group(1))
+    end = int(match.group(2) or start)
+    return (min(start, end), max(start, end))
+
+
+def code_evidence(finding: dict[str, Any]) -> list[dict[str, Any]]:
+    evidence = finding.get("evidence")
+    if not isinstance(evidence, list):
+        return []
+    return [item for item in evidence
+            if isinstance(item, dict)
+            and text(item.get("source_type")).strip().lower() in CODE_TYPES]
+
+
+def _normalize(value: str) -> str:
+    return " ".join(value.split())
+
+
+def verify_code_evidence(root: Path, item: dict[str, Any]) -> str | None:
+    """Re-reads the cited lines and matches the quote. Returns a problem or None."""
+    source = text(item.get("source")).strip()
+    locator = text(item.get("locator")).strip()
+    excerpt = text(item.get("excerpt")).strip()
+    if Path(source).is_absolute() or source.startswith("~"):
+        return f"code evidence must use a path relative to --root ({source})"
+    span = line_span(locator)
+    if span is None:
+        return f"code locator without a line number ({locator or 'empty'})"
+    root_resolved = root.resolve()
+    try:
+        resolved = (root_resolved / source).resolve()
+    except OSError as exc:
+        return f"could not resolve {source}: {exc}"
+    if resolved != root_resolved and root_resolved not in resolved.parents:
+        return f"{source} resolves outside --root"
+    if not resolved.is_file():
+        return f"{source} not found under --root"
+    try:
+        lines = resolved.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError as exc:
+        return f"could not read {source}: {exc}"
+    start, end = span
+    if start < 1 or end > len(lines):
+        return f"{source}:{start}-{end} is outside the file ({len(lines)} line(s))"
+    haystack = _normalize(" ".join(lines[start - 1:end]))
+    segments = [_normalize(part) for part in REDACTION_RE.split(excerpt)]
+    segments = [part for part in segments if len(part) >= MIN_QUOTE_CHARS]
+    if not segments:
+        return f"{source}:{locator}: the excerpt is entirely redacted, so it proves nothing"
+    cursor = 0
+    for segment in segments:
+        position = haystack.find(segment, cursor)
+        if position < 0:
+            return f"{source}:{locator}: the excerpt does not match the file text"
+        cursor = position + len(segment)
+    return None
+
+
+def readable_excerpt(value: str) -> bool:
+    """Whether a quote keeps enough literal text to be re-read after redaction."""
+    return any(len(_normalize(part)) >= MIN_QUOTE_CHARS
+               for part in REDACTION_RE.split(value))
+
+
+def check_agent_evidence(finding: dict[str, Any], label: str, errors: list[str]) -> None:
+    """An agent-confirmed finding must quote something a reader can re-open."""
+    items = code_evidence(finding)
+    if not items:
+        errors.append(f"{label}: agent-confirmed without a code or command evidence item")
+        return
+    usable = False
+    for item in items:
+        excerpt = text(item.get("excerpt")).strip()
+        if not excerpt:
+            continue
+        if not readable_excerpt(excerpt):
+            errors.append(f"{label}: the excerpt is entirely redacted, so it proves nothing")
+            continue
+        source_type = text(item.get("source_type")).strip().lower()
+        if source_type == "code" and line_span(text(item.get("locator"))) is None:
+            errors.append(f"{label}: code evidence without a line in the locator — "
+                          "the claim cannot be re-read")
+            continue
+        usable = True
+    if not usable:
+        errors.append(f"{label}: agent-confirmed without an excerpt that can be re-read")
+
+
 def validate_finding(finding: Any, position: int, *, require_origin: bool,
+                     allowed_origins: Sequence[str],
                      seen: set[str], errors: list[str], warnings: list[str]) -> str | None:
     if not isinstance(finding, dict):
         errors.append(f"finding #{position}: not an object")
@@ -243,10 +357,16 @@ def validate_finding(finding: Any, position: int, *, require_origin: bool,
         errors.append(f"{label}: invalid confidence ({confidence or 'empty'})")
 
     origin = text(finding.get("origin")).strip().lower()
-    if require_origin and origin not in ORIGINS:
-        errors.append(f"{label}: missing or invalid origin (schema 1.2)")
-    elif origin and origin not in ORIGINS:
-        errors.append(f"{label}: invalid origin ({origin})")
+    if require_origin and origin not in allowed_origins:
+        if origin == "agent-confirmed":
+            errors.append(f"{label}: origin agent-confirmed requires schema 1.3")
+        else:
+            errors.append(f"{label}: missing or invalid origin (schema 1.2)")
+    elif origin and origin not in allowed_origins:
+        if origin == "agent-confirmed":
+            errors.append(f"{label}: origin agent-confirmed requires schema 1.3")
+        else:
+            errors.append(f"{label}: invalid origin ({origin})")
 
     evidence = finding.get("evidence")
     if not isinstance(evidence, list) or not evidence:
@@ -297,7 +417,7 @@ def validate_finding(finding: Any, position: int, *, require_origin: bool,
     return fid or label
 
 
-def validate_report(report: Any) -> tuple[list[str], list[str]]:
+def validate_report(report: Any, code_root: Path | None = None) -> tuple[list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
     if not isinstance(report, dict):
@@ -306,7 +426,8 @@ def validate_report(report: Any) -> tuple[list[str], list[str]]:
     schema_version = text(report.get("schema_version")).strip()
     if schema_version not in SCHEMA_VERSIONS:
         errors.append(f"unsupported schema_version ({schema_version or 'empty'})")
-    require_origin = schema_version == "1.2"
+    require_origin = schema_version in {"1.2", "1.3"}
+    allowed_origins = ORIGINS if schema_version == "1.3" else ORIGINS_12
     if schema_version in {"1.0", "1.1"}:
         warnings.append("schema before 1.2: finding origin is not declared")
 
@@ -331,18 +452,34 @@ def validate_report(report: Any) -> tuple[list[str], list[str]]:
         findings = []
 
     seen: set[str] = set()
-    script_total = 0
+    counted_total = 0
     inferred_total = 0
+    agent_total = 0
+    unverified_quotes = 0
     for position, finding in enumerate(findings, 1):
         validate_finding(finding, position, require_origin=require_origin,
+                         allowed_origins=allowed_origins,
                          seen=seen, errors=errors, warnings=warnings)
         if not isinstance(finding, dict):
             continue
         origin = text(finding.get("origin")).strip().lower()
+        label = text(finding.get("id")).strip() or f"#{position}"
+        if origin == "agent-confirmed":
+            agent_total += 1
+            check_agent_evidence(finding, label, errors)
+            for item in code_evidence(finding):
+                if text(item.get("excerpt")).strip() and \
+                        text(item.get("source_type")).strip().lower() == "code":
+                    if code_root is None:
+                        unverified_quotes += 1
+                    else:
+                        problem = verify_code_evidence(code_root, item)
+                        if problem:
+                            errors.append(f"{label}: {problem}")
         if origin == "inferred":
             inferred_total += 1
         else:
-            script_total += 1
+            counted_total += 1
 
     summary = report.get("summary")
     if not isinstance(summary, dict):
@@ -374,16 +511,16 @@ def validate_report(report: Any) -> tuple[list[str], list[str]]:
                     errors.append("summary.listing total and shown must be integers")
                 elif shown > total:
                     errors.append("summary.listing shown exceeds total")
-                elif shown != script_total:
-                    errors.append(f"summary.listing.shown is {shown}, but {script_total} script finding(s) are listed")
+                elif shown != counted_total:
+                    errors.append(f"summary.listing.shown is {shown}, but {counted_total} observed finding(s) are listed")
                 elif not invalid and sum(counts[level] for level in SEVERITIES) != total:
                     errors.append("summary.counts does not match summary.listing.total")
             if invalid:
                 errors.append("summary.counts values must be integers")
-            elif listing is None and sum(counts[level] for level in SEVERITIES) != script_total:
+            elif listing is None and sum(counts[level] for level in SEVERITIES) != counted_total:
                 errors.append(
-                    "summary.counts does not match the script-origin findings "
-                    f"({sum(counts[level] for level in SEVERITIES)} in counts, {script_total} in findings)"
+                    "summary.counts does not match the observed findings "
+                    f"({sum(counts[level] for level in SEVERITIES)} in counts, {counted_total} in findings)"
                 )
             elif listing is None and all(isinstance(counts.get(level), int) for level in SEVERITIES):
                 expected = {level: 0 for level in SEVERITIES}
@@ -420,8 +557,13 @@ def validate_report(report: Any) -> tuple[list[str], list[str]]:
 
     if inferred_total:
         warnings.append(
-            f"{inferred_total} finding(s) written by the agent; "
+            f"{inferred_total} finding(s) written by the agent's reasoning; "
             f"excluded from counts and requiring confirmation"
+        )
+    if agent_total and unverified_quotes:
+        warnings.append(
+            f"{agent_total} agent-confirmed finding(s), {unverified_quotes} code quote(s) "
+            "not re-read; pass --root <directory> to verify the cited lines"
         )
     return errors, warnings
 
@@ -429,7 +571,7 @@ def validate_report(report: Any) -> tuple[list[str], list[str]]:
 def describe(report: Any, path: Path) -> dict[str, Any]:
     data = report if isinstance(report, dict) else {}
     findings = data.get("findings") if isinstance(data.get("findings"), list) else []
-    origins = {"script": 0, "inferred": 0, "undeclared": 0}
+    origins = {"script": 0, "agent-confirmed": 0, "inferred": 0, "undeclared": 0}
     for finding in findings:
         if not isinstance(finding, dict):
             continue
@@ -455,12 +597,15 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="validate_report.py",
         description="Checks whether a Gaara JSON report can be backed by its evidence.",
-        epilog="Read-only: opens only the JSON files given, runs no scanner and uses no network.",
+        epilog=("Read-only: opens the JSON files given and, with --root, the source files "
+                "they cite; runs no scanner and uses no network."),
     )
     parser.add_argument("files", nargs="*", help="Gaara JSON report")
     parser.add_argument("--input", action="append", default=[], metavar="FILE.json",
                         help="report to validate; repeatable")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
+    parser.add_argument("--root", default=None, metavar="DIR",
+                        help="project directory used to re-read agent-confirmed code quotes")
     parser.add_argument("--quiet", action="store_true", help="only the exit code")
     return parser.parse_args(argv)
 
@@ -475,6 +620,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     results: list[dict[str, Any]] = []
     invalid = False
     unreadable = False
+    code_root = Path(args.root) if args.root else None
+    if code_root is not None and not code_root.is_dir():
+        print(f"error: --root is not a directory ({code_root})", file=sys.stderr)
+        return 2
     for path in paths:
         try:
             report = load(path)
@@ -488,7 +637,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             results.append({"path": str(path), "valid": False,
                             "errors": [f"could not read the file: {exc}"], "warnings": []})
             continue
-        errors, warnings = validate_report(report)
+        errors, warnings = validate_report(report, code_root)
         valid = not errors
         invalid = invalid or not valid
         results.append({**describe(report, path), "valid": valid,
@@ -503,7 +652,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             origin_text = ""
             if "origins" in result:
                 origins = result["origins"]
-                origin_text = (f" · script {origins['script']} · inferred {origins['inferred']}"
+                origin_text = (f" · script {origins['script']}"
+                               f" · agent-confirmed {origins['agent-confirmed']}"
+                               f" · inferred {origins['inferred']}"
                                f" · undeclared {origins['undeclared']}")
             print(f"{state}  {result['path']}{origin_text}")
             for warning in result["warnings"]:

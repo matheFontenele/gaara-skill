@@ -319,6 +319,35 @@ class DeveloperAudienceTests(unittest.TestCase):
             ("deps", report("deps_audit", "cve/CVE-2026-1", summary={"not_observed": []}))))
         self.assertNotIn("most severe", qualified)
 
+    def test_agent_confirmed_is_counted_and_declared(self) -> None:
+        payload = {
+            "schema_version": "1.3",
+            "scan": {"tool": "code_review", "finished_at": "2026-11-19T10:00:00Z",
+                     "limits": {}},
+            "findings": [{
+                "id": "F-001", "category": "code/secret-committed", "severity": "high",
+                "confidence": "high", "origin": "agent-confirmed",
+                "title": "Database password committed in config/database.php",
+                "evidence": [{"source": "config/database.php", "locator": "line 10",
+                              "excerpt": "'password' => '***',", "redacted": True,
+                              "source_type": "code"}],
+                "recommendation": {"action": "rotate-credential"},
+            }],
+            "summary": {"verdict": "attention",
+                        "counts": {"critical": 0, "high": 1, "medium": 0, "low": 0},
+                        "not_observed": []},
+        }
+        result = self.build(("code", payload))
+        self.assertEqual(result["summary"]["provenance"]["agent-confirmed"], 1)
+        self.assertEqual(result["summary"]["provenance"]["script"], 0)
+        self.assertEqual(result["summary"]["severity_counts"]["high"], 1)
+        self.assertEqual(result["summary"]["unique_agent_confirmed"], 1)
+        self.assertEqual(result["summary"]["unique_inferred"], 0)
+        self.assertIn("confirmed by the agent reading the cited file:line",
+                      result["summary"]["headline"])
+        text = ar.render_developer_markdown(result)
+        self.assertIn("confirmed by reading the file at the cited line", text)
+
 
 if __name__ == "__main__":
     unittest.main()

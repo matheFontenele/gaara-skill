@@ -1,6 +1,6 @@
 <!-- gaara-module
 id: finding-schema
-version: 3.0.0
+version: 3.1.0
 requires: []
 scripts: []
 -->
@@ -107,7 +107,7 @@ With a schema:
 | `started_at` / `finished_at` | ISO 8601 UTC | Mandatory |
 | `window.from` / `window.to` | ISO 8601 UTC | Window analyzed |
 | `sources` | array | Files, commands or APIs consulted |
-| `limits` | object | Volume read and whether truncation occurred |
+| `limits` | object | Volume read, whether truncation occurred, and the scope choices that change what is counted |
 
 #### 3.1.1 `scan.artifacts` (optional, collector/audit)
 
@@ -124,6 +124,26 @@ A host collector or static auditor may record the files whose hashes were comput
 
 Optional field; when present, each `path` appears exactly once and the hash matches the original file. The `<output>.sha256` manifest (e.g. `report.json.sha256`) is the plain-text version for verification outside the host.
 
+#### 3.1.2 `scan.limits` — what the run chose to see
+
+`limits` starts as a volume record and grows into the place where a scope choice is declared, because a choice that changes the count and is not written down makes two reports of the same tree look contradictory:
+
+```json
+"limits": {
+  "bytes_read": 389764, "manifests_visited": 1, "truncated": false,
+  "max_findings": 200,
+  "include_dev": false, "include_examples": false, "include_tests": false,
+  "since": null, "online": true
+}
+```
+
+Rules:
+
+- A flag that changes which artifacts or packages are evaluated belongs here, and the effect belongs in `coverage` and `not_evaluated` with a real number — never only in the command line that produced the file.
+- `deps_audit.py` reports `coverage.dependencies_dev_excluded` (packages inventoried and then dropped by the default dev filter) and a matching `not_evaluated` note. Two dependency reports are comparable only when `limits.include_dev`, `limits.include_examples` and `limits.include_tests` agree.
+- `limits.since` is the advisory window that was requested; when no source was queried the window filtered nothing, and `not_evaluated` says so instead of letting the run look clean.
+- `limits.online` says whether any external source was consulted. The same flag is recoverable from `coverage.sources`, and a reader should not have to infer it from an empty `counts`.
+
 ### 3.2 `findings[]`
 
 | Field | Type | Rule |
@@ -133,7 +153,7 @@ Optional field; when present, each `path` appears exactly once and the hash matc
 | `category` | string | From the closed list (§4) |
 | `severity` | enum | `critical` \| `high` \| `medium` \| `low` |
 | `confidence` | enum | `high` \| `medium` \| `low` |
-| `origin` | enum | `script` \| `inferred` — mandatory from 1.2 (see §3.2.1) |
+| `origin` | enum | `script` \| `agent-confirmed` (1.3) \| `inferred` — mandatory from 1.2 (see §3.2.1) |
 | `evidence` | array | **Minimum 1** item |
 | `impact` | string | What the attacker can achieve, in practice |
 | `recommendation.action` | enum | §5 |
@@ -145,19 +165,45 @@ Optional: `mitre`, `frameworks`, `observations`, `recommendation.command/rollbac
 
 #### 3.2.1 `origin` — who produced the finding
 
-`schema_version 1.2` makes the origin mandatory. It is the field that separates an observation from an opinion:
+`schema_version 1.2` makes the origin mandatory, and `1.3` adds the value that was missing: an observation the agent made by opening the file. It is the field that separates an observation from an opinion:
 
 | Value | Meaning | Enters `summary.counts` | May change the system |
 |---|---|---|---|
 | `script` | produced by a scanner over an artifact | Yes | Yes, with approval |
+| `agent-confirmed` | read by the agent in the artifact itself, at a locator that can be re-opened (schema 1.3) | Yes | Yes, with approval |
 | `inferred` | produced by the agent's reasoning | **No** | **No** — at most `investigate` |
 
 Rules:
 
 - A finding produced by a script is always `script`, even when the agent rewrote the title.
+- `agent-confirmed` is a **fact**, not a conclusion: a line the agent read, quoted, and located. The finding must carry at least one evidence item with `source_type: code` or `command`, a line in the `locator` (`app/Http/Kernel.php:88`), and an `excerpt` taken from those lines. Redaction applies as everywhere: the value is masked, the surrounding statement is kept (`'password' => '***',`).
+- `validate_report.py --root <project>` re-reads every cited line and fails when the quote is not there, when the path is absolute, or when the line is outside the file. Without `--root` the validator says how many quotes it did not re-read. That is what makes this origin auditable by the client, not taken on trust. What it proves is that the line exists and was quoted as written — not that the line means what the finding says. That judgment is the reader's, which is why the excerpt travels with the finding.
+- What the agent **concluded** from reading stays `inferred` until the decisive line is quoted next to it: "this route is unauthenticated because the middleware is disabled" is `inferred`; the disabled line is `agent-confirmed`.
 - Anything the agent noticed by reasoning — a suspicion of exfiltration, a guess about an exposed port — is `inferred` and lives in its own section, outside the severity counts.
 - `inferred` never carries `ban`, `isolate`, `patch`, `migrate` or `rotate-credential`. The correct action is `investigate`: collect evidence first.
-- A report with zero `script` findings and several `inferred` ones is not an assessment; it is a hypothesis list. Label it as such.
+- An `agent-confirmed` finding follows the action rules of `script`: `patch` and `rotate-credential` are allowed with approval and rollback, because a committed key that was actually read is as actionable as one a scanner matched.
+- A report with zero observed findings and several `inferred` ones is not an assessment; it is a hypothesis list. Label it as such.
+
+```json
+{
+  "id": "F-004",
+  "title": "Database password committed in config/database.php",
+  "category": "code/secret-committed",
+  "severity": "high",
+  "confidence": "high",
+  "origin": "agent-confirmed",
+  "evidence": [{
+    "source": "config/database.php",
+    "locator": "line 42",
+    "excerpt": "'password' => '********',",
+    "redacted": true,
+    "source_type": "code"
+  }],
+  "impact": "The repository reader obtains a credential for the production database.",
+  "recommendation": { "action": "rotate-credential", "requires_approval": true,
+                      "rollback": "restore the previous credential if the rotation breaks a consumer" }
+}
+```
 
 Without `origin`, a hand-written finding and a scanner result look identical in the report. That is the failure this field closes.
 
@@ -219,6 +265,7 @@ A dependency audit must declare what it was able to look at. Without that, "no f
 Rules:
 
 - `manifests_parsed + manifests_failed == manifests_found`.
+- `dependencies_dev_excluded` is the number of packages inventoried and then removed by the default dev filter; the same number appears in `not_evaluated`. It exists so a count that dropped scope is explained by the file, not by the command line.
 - `sources[]` lists **every** source attempted, including the one that failed (`error` filled in). An unavailable source does not disappear from the report.
 - `stale: true` means an expired cache; the finding that depends on it cannot be presented as current.
 - `not_evaluated[]` is mandatory when coverage is partial, and it is what allows answering "I found nothing" without lying.
@@ -241,7 +288,7 @@ Rules:
 
 #### 3.4.3 Accepted versions
 
-`schema_version` `1.0`, `1.1` and `1.2` are valid. `1.1` is **additive**: it accepts the `supply-chain/` prefix in `category`, `coverage` in `summary` and `retrieved_at` in any API evidence. `1.2` adds the mandatory `findings[].origin`; `counts` covers only `script` findings. Older results remain valid and do not need to be migrated, but they declare no provenance and the summary must say so.
+`schema_version` `1.0`, `1.1`, `1.2` and `1.3` are valid. `1.1` is **additive**: it accepts the `supply-chain/` prefix in `category`, `coverage` in `summary` and `retrieved_at` in any API evidence. `1.2` adds the mandatory `findings[].origin`; `counts` covers only `script` findings. `1.3` adds `origin: agent-confirmed` — an observation the agent made by reading the cited line — and includes it in `counts`, because a committed key that was read is not a hypothesis. A `1.2` report keeps the two-value enum and is still valid. Older results remain valid and do not need to be migrated, but they declare no provenance and the summary must say so.
 
 #### 3.4.4 Verdict in a dependency audit
 
@@ -292,13 +339,13 @@ Hard rule: `requires_approval` is `true` for everything that is not `none`, `mon
 A result is accepted only if **all** of these are true:
 
 - [ ] `schema_version` present and supported
-- [ ] Every `finding` declares `origin` (`script` or `inferred`), and only `script` findings appear in `counts`
+- [ ] Every `finding` declares `origin` (`script`, `agent-confirmed` or `inferred`), and only observed findings (`script` + `agent-confirmed`) appear in `counts`
 - [ ] Every `finding` has ≥ 1 evidence item with a `locator`
 - [ ] `severity` and `confidence` within the enum
 - [ ] `category` within the closed list
 - [ ] `excerpt` ≤ 500 characters
 - [ ] No secret in any field (see `safe-operations.md` §10)
-- [ ] `counts` matches the `script` findings, level by level
+- [ ] `counts` matches the observed findings, level by level
 - [ ] `correlations[].findings` references existing IDs
 - [ ] `source_type = advisory` has `url` and `retrieved_at`
 - [ ] Evidence with `source_type = api` has `url` and `retrieved_at`
@@ -306,6 +353,8 @@ A result is accepted only if **all** of these are true:
 - [ ] No CVE number cited without being in the evidence
 - [ ] An action that changes the system has `requires_approval: true` and `rollback`
 - [ ] An `inferred` finding carries no action that changes the system
+- [ ] An `agent-confirmed` finding has a code or command evidence item, a line in the locator and a non-empty excerpt
+- [ ] With `--root`, every `agent-confirmed` code excerpt matches the text at `source:locator`
 
 Validation failure = result discarded, not "fixed in the report".
 
@@ -316,7 +365,10 @@ The checklist above is executed by a script, not by memory:
 ```bash
 python3 scripts/validate_report.py report.json
 python3 scripts/validate_report.py --input a.json --input b.json --json
+python3 scripts/validate_report.py report.json --root /path/to/project
 ```
+
+`--root` is what turns `agent-confirmed` into a checkable claim: the validator opens each cited file, reads the lines in the locator and matches the excerpt, masking included. Without it, the report validates but states in the warnings how many quotes were not re-read — a declared gap, not a silent one.
 
 Exit codes: `0` valid, `1` invalid, `2` usage or unreadable file. `save_log_report.py --report report.json` runs the same check and refuses to save when it fails.
 

@@ -227,6 +227,112 @@ class ValidatorTests(unittest.TestCase):
         self.assertTrue(any("schema_version" in error for error in self.errors(payload)))
 
 
+class AgentConfirmedTests(unittest.TestCase):
+    """`agent-confirmed` is a fact the validator can re-read, not a claim."""
+
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="gaara-agent-"))
+        self.addCleanup(lambda: subprocess.run(["rm", "-rf", str(self.tmp)], check=False))
+        (self.tmp / "config").mkdir()
+        (self.tmp / "config" / "database.php").write_text(
+            "<?php\n\nreturn [\n    'default' => 'mysql',\n"
+            "    'connections' => [\n        'mysql' => [\n"
+            "            'host' => '127.0.0.1',\n"
+            "            'password' => 'not-a-real-password',\n"
+            "        ],\n    ],\n];\n",
+            encoding="utf-8")
+
+    def agent(self, **overrides):
+        item = finding(**{
+            "id": "F-002",
+            "title": "Database password committed in config/database.php",
+            "category": "code/secret-committed",
+            "origin": "agent-confirmed",
+            "evidence": [{
+                "source": "config/database.php",
+                "locator": "line 8",
+                "excerpt": "'password' => '****************',",
+                "redacted": True,
+                "source_type": "code",
+            }],
+            "recommendation": {"action": "rotate-credential", "requires_approval": True,
+                               "rollback": "restore the previous credential"},
+        })
+        item.update(overrides)
+        return item
+
+    def errors(self, payload, root=None) -> list[str]:
+        return vr.validate_report(payload, root)[0]
+
+    def test_agent_confirmed_is_valid_in_schema_1_3(self) -> None:
+        payload = report(self.agent(), schema_version="1.3")
+        self.assertEqual(self.errors(payload), [])
+
+    def test_agent_confirmed_requires_schema_1_3(self) -> None:
+        errors = self.errors(report(self.agent()))
+        self.assertTrue(any("requires schema 1.3" in error for error in errors), errors)
+
+    def test_agent_confirmed_enters_the_counts(self) -> None:
+        payload = report(self.agent(), schema_version="1.3")
+        payload["summary"]["counts"]["high"] = 0
+        errors = self.errors(payload)
+        self.assertTrue(any("counts" in error for error in errors), errors)
+
+    def test_agent_confirmed_without_code_evidence_is_rejected(self) -> None:
+        item = self.agent(evidence=[{"source": "notes.txt", "locator": "line 8",
+                                     "excerpt": "saw a password", "redacted": True,
+                                     "source_type": "log"}])
+        errors = self.errors(report(item, schema_version="1.3"))
+        self.assertTrue(any("code or command evidence" in error for error in errors), errors)
+
+    def test_code_evidence_without_a_line_is_rejected(self) -> None:
+        item = self.agent(evidence=[{"source": "config/database.php", "locator": "somewhere",
+                                     "excerpt": "'password' => '***',", "redacted": True,
+                                     "source_type": "code"}])
+        errors = self.errors(report(item, schema_version="1.3"))
+        self.assertTrue(any("line in the locator" in error for error in errors), errors)
+
+    def test_fully_redacted_excerpt_is_rejected(self) -> None:
+        item = self.agent(evidence=[{"source": "config/database.php", "locator": "line 8",
+                                     "excerpt": "********", "redacted": True,
+                                     "source_type": "code"}])
+        errors = self.errors(report(item, schema_version="1.3"))
+        self.assertTrue(any("entirely redacted" in error for error in errors), errors)
+
+    def test_root_re_reads_the_quoted_line(self) -> None:
+        payload = report(self.agent(), schema_version="1.3")
+        self.assertEqual(self.errors(payload, self.tmp), [])
+
+    def test_root_rejects_a_quote_that_is_not_in_the_file(self) -> None:
+        item = self.agent(evidence=[{"source": "config/database.php", "locator": "line 8",
+                                     "excerpt": "'user' => '****************',",
+                                     "redacted": True, "source_type": "code"}])
+        errors = self.errors(report(item, schema_version="1.3"), self.tmp)
+        self.assertTrue(any("does not match" in error for error in errors), errors)
+
+    def test_root_rejects_a_line_outside_the_file(self) -> None:
+        item = self.agent(evidence=[{"source": "config/database.php", "locator": "line 900",
+                                     "excerpt": "'password' => '***',", "redacted": True,
+                                     "source_type": "code"}])
+        errors = self.errors(report(item, schema_version="1.3"), self.tmp)
+        self.assertTrue(any("outside the file" in error for error in errors), errors)
+
+    def test_absolute_path_is_rejected_under_root(self) -> None:
+        item = self.agent(evidence=[{"source": str(self.tmp / "config" / "database.php"),
+                                     "locator": "line 8", "excerpt": "'password' => '***',",
+                                     "redacted": True, "source_type": "code"}])
+        errors = self.errors(report(item, schema_version="1.3"), self.tmp)
+        self.assertTrue(any("relative to --root" in error for error in errors), errors)
+
+    def test_golden_report_validates_against_its_project(self) -> None:
+        fixture = ROOT / "tests" / "fixtures" / "report-1.3-agent-confirmed.json"
+        project = ROOT / "tests" / "fixtures" / "agent-confirmed-project"
+        payload = json.loads(fixture.read_text(encoding="utf-8"))
+        errors, warnings = vr.validate_report(payload, project)
+        self.assertEqual(errors, [])
+        self.assertEqual([w for w in warnings if "not re-read" in w], [])
+
+
 class CliTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="gaara-validate-"))
@@ -266,6 +372,28 @@ class CliTests(unittest.TestCase):
         self.assertTrue(payload["valid"])
         self.assertEqual(payload["reports"][0]["origins"]["script"], 1)
         self.assertEqual(payload["reports"][0]["origins"]["inferred"], 1)
+
+    def test_cli_root_re_reads_agent_confirmed_quotes(self) -> None:
+        fixture = ROOT / "tests" / "fixtures" / "report-1.3-agent-confirmed.json"
+        project = ROOT / "tests" / "fixtures" / "agent-confirmed-project"
+        proc = self.run_cli(str(fixture), "--root", str(project))
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("agent-confirmed 1", proc.stdout)
+
+        proc = self.run_cli(str(fixture), "--root", str(self.tmp))
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("not found under --root", proc.stdout)
+
+    def test_cli_without_root_declares_the_quotes_it_did_not_read(self) -> None:
+        fixture = ROOT / "tests" / "fixtures" / "report-1.3-agent-confirmed.json"
+        proc = self.run_cli(str(fixture))
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("not re-read", proc.stdout)
+
+    def test_cli_rejects_a_root_that_is_not_a_directory(self) -> None:
+        fixture = ROOT / "tests" / "fixtures" / "report-1.3-agent-confirmed.json"
+        proc = self.run_cli(str(fixture), "--root", str(self.tmp / "missing"))
+        self.assertEqual(proc.returncode, 2)
 
     def test_unreadable_file_is_a_usage_error(self) -> None:
         broken = self.tmp / "broken.json"
