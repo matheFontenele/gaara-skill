@@ -2,14 +2,18 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
-## [Unreleased]
+## [3.2.2] — 2026-11-19
 
 ### Fixed
 
 - **A 200 on a sensitive path is no longer an exposure by itself.** `log_triage.py` declared "Exposed configuration file" as critical with high confidence from the status code alone. On a live scan of a single-page front end that produced nine such findings, all false: `/.env`, `/.git/config` and `phpinfo` each returned the same 644-byte HTML. The access log already carries the response size, so the detector now separates a served file from a catch-all page — several distinct paths returning one body size, or a body the same size as this log's not-found page, is reported as "Sensitive path answered by a catch-all page" (`low`). A path whose body differs from both is still reported, with `medium` confidence and the body declared not inspected, because a status and a size are not a leak. An `Exposed configuration file` finding now also carries `confidence: low` when its body is the size of an ordinary page.
+- **A credential-shaped name is no longer a credential.** `php_audit.py` reported any literal assigned to a name containing `token`, `secret` or `pass`. A live legacy tree produced 24 "literal credentials", 22 of them `const TOKEN_SUBTYPE_X = 1;` from PHPExcel. A keyword with two or more segments after it now names a category, not a value, and a value floor applies: at least 8 characters for a token, key or secret, at least 4 for a password, and never a bare number outside a password name. A hard-coded default such as `DEFAULT_PASSWORD = '1234'` is still reported, at `high`.
+- **Migration blockers are no longer high-severity findings.** In that same tree, 2,892 of 2,919 "high" findings were `legacy/migration-blocker` — calls to functions removed from PHP. They are migration work, not vulnerabilities: now `low`, listed in a Markdown table of their own instead of one block per occurrence.
 
 ### Changed
 
+- **`summary` separates risk from migration.** `php_audit.py` adds `security_counts` (everything except migration blockers) and `migration_work` (occurrences, files and per-construct totals), so the headline quotes security findings without the reader subtracting 2,892 from a total.
+- **R9 — Patch before migration** in `SKILL.md`, mirrored in `references/vulnerability-standard.md`: the remediation target for a dependency finding is the `fixed_versions` the scanner reported. A live report told a client to plan a Laravel 11 → 12 migration for an advisory fixed in 11.56.1, while the project ran 11.46.1 — one `composer update` presented as a multi-week project.
 - `references/detection-playbook.md` requires a body of its own before a 200 counts as exposure, and lists soft 404 as a false positive with a finding of its own. `references/behavioral-detection.md` follows.
 
 ## [3.2.1] — 2026-11-19

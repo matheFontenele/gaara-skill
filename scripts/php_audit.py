@@ -41,6 +41,7 @@ import log_triage as triage  # noqa: E402
 
 SCHEMA_VERSION = triage.SCHEMA_VERSION
 TOOL = "php_audit"
+MIGRATION_CATEGORY = "legacy/migration-blocker"
 EXCERPT_MAX = triage.EXCERPT_MAX
 SEVERITY_RANK = triage.SEVERITY_RANK
 SEVERITY_LABEL = triage.SEVERITY_LABEL
@@ -64,6 +65,11 @@ PLACEHOLDER_RE = re.compile(
     r"x{3,}|\*{3,}|<.*>|null|none|test|dummy|placeholder|secret|password|pass|"
     r"\.{3,}|-+)$"
 )
+PASSWORD_SEGMENTS = {"pass", "password", "passwd", "pwd"}
+# A credential is a value, not a category. PHPExcel ships 22 constants such as
+# `const TOKEN_SUBTYPE_RANGE = 1;`, which a name-only rule reads as tokens.
+MIN_CREDENTIAL_LEN = 8
+MIN_PASSWORD_LEN = 4
 PRIVATE_KEY_RE = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
 REQUEST_RE = r"\$_(?:POST|GET|REQUEST|COOKIE|SERVER)"
 
@@ -250,11 +256,46 @@ def safe_excerpt(text: str, limit: int = 300) -> str:
     return triage.excerpt(text, limit=min(limit, EXCERPT_MAX))
 
 
-def is_secret_name(name: str) -> bool:
+def name_segments(name: str) -> list[str]:
     clean = name.strip().lstrip("$")
     # dbPassword/dbPass are also common names; split camelCase before the test.
     clean = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", clean)
-    return bool(SECRET_NAME_RE.search(clean))
+    return [segment for segment in re.split(r"[_-]+", clean) if segment]
+
+
+def is_secret_name(name: str) -> bool:
+    clean = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name.strip().lstrip("$"))
+    for match in SECRET_NAME_RE.finditer(clean):
+        trailing = [segment for segment in re.split(r"[_-]+", clean[match.end():]) if segment]
+        # A keyword with two or more segments after it names a category, not a
+        # value: `token_subtype_range` is a constant, `db_password` is a secret.
+        if len(trailing) >= 2:
+            continue
+        return True
+    return False
+
+
+def is_password_name(name: str) -> bool:
+    segments = name_segments(name)
+    return bool(segments) and segments[-1].lower() in PASSWORD_SEGMENTS
+
+
+def is_credential_value(name: str, value: str) -> bool:
+    """Whether a literal is long and distinctive enough to be a credential.
+
+    The name alone is not enough: a length floor is what separates a token from
+    an index or a boolean, and 22 of the 24 "literal credentials" in one legacy
+    tree were integer constants. A password is allowed to be short and numeric,
+    because a hard-coded default such as `1234` is a real — and weak — finding.
+    """
+    clean = value.strip()
+    if len(clean) < MIN_PASSWORD_LEN:
+        return False
+    if is_password_name(name):
+        return True
+    if len(clean) < MIN_CREDENTIAL_LEN or clean.isdigit():
+        return False
+    return True
 
 
 def is_placeholder(value: str) -> bool:
@@ -708,10 +749,12 @@ class Auditor:
                     excerpt=safe_excerpt(line),
                     title=f"Function removed in PHP {removed_in}: {fn}",
                     category="legacy/migration-blocker",
-                    severity="high",
+                    severity="low",
                     confidence="high",
-                    impact=(f"`{fn}` was removed in PHP {removed_in}; the file fails to "
-                            "run on that version and blocks the migration."),
+                    impact=(f"`{fn}` was removed in PHP {removed_in}. This is migration work, "
+                            "not a vulnerability: the file cannot run on a supported PHP "
+                            "version until it is rewritten, which is why the runtime stays "
+                            "on an unsupported one."),
                     action="investigate",
                     false_positive_notes=("The occurrence may be in dead code; it still blocks "
                                           "the migration if the file is loaded."),
@@ -729,9 +772,10 @@ class Auditor:
                 excerpt=safe_excerpt(line_text(lines, number)),
                 title="Curly-brace offset access removed in PHP 8",
                 category="legacy/migration-blocker",
-                severity="high",
+                severity="low",
                 confidence="high",
-                impact=("The `$var{0}` syntax was removed in PHP 8; use `$var[0]` before migrating."),
+                impact=("The `$var{0}` syntax was removed in PHP 8; use `$var[0]` before "
+                        "migrating. This is migration work, not a vulnerability."),
                 action="investigate",
                 false_positive_notes="Confirm that the line is loaded code and not a commented-out snippet.",
                 not_observed=["the syntax was detected by a lexical pattern, without a full parser"],
@@ -831,6 +875,8 @@ class Auditor:
                 if not is_secret_name(name):
                     continue
                 if is_placeholder(value) or (raw_line.count("$") and value.startswith("$")):
+                    continue
+                if not is_credential_value(name, value):
                     continue
                 if '"' in raw_line and "$" in value:
                     continue
@@ -1141,8 +1187,40 @@ class Auditor:
             counts[item["severity"]] += 1
         verdict = "incident" if counts["critical"] else "attention" if counts["high"] or counts["medium"] else "stable"
 
+        # Migration blockers are counted with the findings because the contract
+        # requires every finding in the counts. They are not vulnerabilities, so
+        # the summary also reports them apart: the headline quotes security
+        # counts, not a total that is 99% compatibility work.
+        security = [item for item in findings if item["category"] != MIGRATION_CATEGORY]
+        migration = [item for item in findings if item["category"] == MIGRATION_CATEGORY]
+        security_counts = {level: 0 for level in ("critical", "high", "medium", "low")}
+        for item in security:
+            security_counts[item["severity"]] += 1
+        symbols: dict[str, dict[str, Any]] = {}
+        for item in migration:
+            symbol = str(item["observations"].get("symbol") or "unknown")
+            entry = symbols.setdefault(symbol, {
+                "occurrences": 0,
+                "files": set(),
+                "removed_in": item["observations"].get("removed_in"),
+            })
+            entry["occurrences"] += int(item["observations"].get("occurrences", 1))
+            entry["files"].add(item["evidence"][0]["source"])
+        migration_work = {
+            "occurrences": sum(entry["occurrences"] for entry in symbols.values()),
+            "files": len({source for entry in symbols.values() for source in entry["files"]}),
+            "symbols": {
+                symbol: {
+                    "occurrences": entry["occurrences"],
+                    "files": len(entry["files"]),
+                    "removed_in": entry["removed_in"],
+                }
+                for symbol, entry in sorted(symbols.items())
+            },
+        }
+
         grouped: dict[str, list[str]] = {}
-        for item in findings:
+        for item in security:
             grouped.setdefault(item["evidence"][0]["source"], []).append(item["id"])
         correlations = [
             {"key": source, "findings": ids,
@@ -1198,6 +1276,8 @@ class Auditor:
             "summary": {
                 "verdict": verdict,
                 "counts": counts,
+                "security_counts": security_counts,
+                "migration_work": migration_work,
                 "correlations": correlations,
                 "not_observed": notes,
             },
@@ -1212,6 +1292,10 @@ def render_markdown(result: dict[str, Any]) -> str:
     summary = result["summary"]
     counts = summary["counts"]
     total = sum(counts.values())
+    security = [item for item in result["findings"] if item["category"] != MIGRATION_CATEGORY]
+    migration = [item for item in result["findings"] if item["category"] == MIGRATION_CATEGORY]
+    security_counts = summary.get("security_counts") or counts
+    migration_work = summary.get("migration_work") or {}
     lines = [
         f"# PHP code audit — {scan['host']}",
         "",
@@ -1221,21 +1305,31 @@ def render_markdown(result: dict[str, Any]) -> str:
         f"**Files:** {scan['limits']['php_files']} PHP, "
         f"{scan['limits']['config_files']} configuration; "
         f"{scan['limits']['lines_read']} lines read",
-        f"**Findings:** " + " · ".join(
-            f"{SEVERITY_LABEL[level].lower()} {counts[level]}"
+        f"**Security findings:** " + " · ".join(
+            f"{SEVERITY_LABEL[level].lower()} {security_counts[level]}"
             for level in ("critical", "high", "medium", "low")
         ),
         "",
     ]
+    if migration_work.get("occurrences"):
+        lines.insert(-1, f"**Migration work:** {migration_work['occurrences']} construct(s) "
+                         f"removed from PHP, in {migration_work['files']} file(s) — not "
+                         f"vulnerabilities, listed in the last section")
     if total == 0:
         lines += ["No signal found in the known patterns. This is not a security certification.", ""]
     else:
-        critical = [item["title"] for item in result["findings"] if item["severity"] == "critical"]
-        headline = critical[0] if critical else result["findings"][0]["title"]
-        lines += [f"**In one sentence:** {total} signal(s); the most severe is “{headline}”.", ""]
+        critical = [item["title"] for item in security if item["severity"] == "critical"]
+        headline = critical[0] if critical else security[0]["title"] if security else migration[0]["title"]
+        lines += [f"**In one sentence:** {len(security)} security finding(s); the most severe is "
+                  f"“{headline}”."]
+        if migration_work.get("occurrences"):
+            lines += [f"Migrating off this runtime is a separate project: "
+                      f"{migration_work['occurrences']} construct(s) in "
+                      f"{migration_work['files']} file(s) have to be rewritten first."]
+        lines += [""]
 
     lines += ["## Findings", ""]
-    for item in result["findings"]:
+    for item in security:
         lines += [
             f"### [{SEVERITY_LABEL[item['severity']]}] {item['title']} ({item['id']})",
             "",
@@ -1253,6 +1347,22 @@ def render_markdown(result: dict[str, Any]) -> str:
             lines.append(f"- **False positive:** {item['false_positive_notes']}")
         for note in item.get("not_observed", []):
             lines.append(f"- **Not observed:** {note}")
+        lines.append("")
+
+    if migration:
+        lines += [
+            "## Migration work (not a vulnerability)",
+            "",
+            "These constructs were removed from PHP. They say how large the migration is, "
+            "not what is exploitable today, so they are kept out of the security counts. "
+            "Every occurrence stays in the JSON under `legacy/migration-blocker`.",
+            "",
+            "| Construct | Removed in | Occurrences | Files |",
+            "|---|---|---:|---:|",
+        ]
+        for symbol, entry in migration_work.get("symbols", {}).items():
+            lines.append(f"| `{symbol}` | {entry.get('removed_in') or '—'} | "
+                         f"{entry['occurrences']} | {entry['files']} |")
         lines.append("")
 
     if summary["correlations"]:

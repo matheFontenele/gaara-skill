@@ -85,7 +85,12 @@ class PhpAuditTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 3, proc.stderr)
         self.assertEqual(result["summary"]["verdict"], "incident")
         self.assertEqual(result["summary"]["counts"],
-                         {"critical": 4, "high": 25, "medium": 3, "low": 0})
+                         {"critical": 4, "high": 13, "medium": 3, "low": 12})
+        # Migration blockers are findings under the contract, but not security
+        # findings: the summary separates them so the headline is about risk.
+        self.assertEqual(result["summary"]["security_counts"],
+                         {"critical": 4, "high": 13, "medium": 3, "low": 0})
+        self.assertEqual(result["summary"]["migration_work"]["occurrences"], 12)
         categories = {item["category"] for item in result["findings"]}
         for expected in ("code/rce", "code/injection", "code/upload", "posture/secrets",
                          "posture/permissions", "legacy/eol-runtime", "legacy/migration-blocker"):
@@ -265,6 +270,80 @@ class PhpAuditTest(unittest.TestCase):
         self.assertNotIn("eval", masked)
         self.assertNotIn("mysql_query", masked)
         self.assertIn("mysql_query", " ".join(value for value, _ in strings))
+
+    # ------------------------------------------- migration is not a vulnerability
+
+    def test_migration_work_is_counted_apart_from_security(self) -> None:
+        result, _ = run_json(VULNERABLE)
+        migration = [item for item in result["findings"]
+                     if item["category"] == "legacy/migration-blocker"]
+        self.assertTrue(migration)
+        self.assertTrue(all(item["severity"] == "low" for item in migration))
+        work = result["summary"]["migration_work"]
+        self.assertEqual(work["occurrences"], len(migration))
+        self.assertIn("mysql_query", work["symbols"])
+        # The verdict is decided by risk, not by the size of the migration.
+        self.assertNotIn("legacy/migration-blocker", result["summary"]["security_counts"])
+
+    def test_markdown_separates_migration_from_findings(self) -> None:
+        proc = run(str(VULNERABLE), "--format", "md",
+                   "--now", NOW, "--scan-id", SCAN_ID)
+        self.assertEqual(proc.returncode, 3, proc.stderr)
+        self.assertIn("**Security findings:**", proc.stdout)
+        self.assertIn("**Migration work:**", proc.stdout)
+        self.assertIn("## Migration work (not a vulnerability)", proc.stdout)
+        # No migration blocker is presented as a finding of its own.
+        self.assertNotIn("### [LOW] Function removed in PHP", proc.stdout)
+
+    # ------------------------------------------------------ credential false positives
+
+    def test_constant_families_are_not_credentials(self) -> None:
+        """PHPExcel's `TOKEN_SUBTYPE_*` constants are integers, not tokens.
+
+        A name that merely starts with a credential word names a category. In
+        one legacy tree, 22 of 24 "literal credentials" were these constants.
+        """
+        body = "<?php\n" + "".join(
+            f"const TOKEN_SUBTYPE_{name} = {index};\n"
+            for index, name in enumerate(
+                ("NONE", "RANGE", "LIST", "BASE", "RANGE_LIST", "VALUE", "FORMULA")
+            )
+        )
+        write(self.tmp / "phpexcel.php", body)
+        result, _ = run_json(self.tmp)
+        self.assertEqual([item for item in result["findings"]
+                          if item["category"] == "posture/secrets"], [])
+
+    def test_short_or_numeric_values_are_not_credentials(self) -> None:
+        write(self.tmp / "weak.php",
+              "<?php\n"
+              "$api_token = '1';\n"
+              "$secret = 'true';\n"
+              "$app_key = '12345678';\n")
+        result, _ = run_json(self.tmp)
+        self.assertEqual([item for item in result["findings"]
+                          if item["category"] == "posture/secrets"], [])
+
+    def test_a_hard_coded_default_password_is_still_a_finding(self) -> None:
+        """The length floor must not silence a weak default password."""
+        write(self.tmp / "rotate.php",
+              "<?php\n"
+              "const DEFAULT_PASSWORD = '1234';\n")
+        result, _ = run_json(self.tmp)
+        secrets = [item for item in result["findings"]
+                   if item["category"] == "posture/secrets"]
+        self.assertEqual(len(secrets), 1)
+        self.assertIn("DEFAULT_PASSWORD", secrets[0]["title"])
+
+    def test_a_real_value_is_still_a_finding(self) -> None:
+        write(self.tmp / "conn.php",
+              "<?php\n"
+              "$db_pass = 'Sup3rS3cretValue';\n")
+        result, _ = run_json(self.tmp)
+        secrets = [item for item in result["findings"]
+                   if item["category"] == "posture/secrets"]
+        self.assertEqual(len(secrets), 1)
+        self.assertEqual(secrets[0]["severity"], "high")
 
     # ------------------------------------------------------------- contrato
 
