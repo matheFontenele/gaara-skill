@@ -370,7 +370,7 @@ class Hit:
         self.value = value
         self.note = note
         self.occurrences = 1
-        self.locations = [f"{path.name}:{line}"]
+        self.locations = [f"{path.as_posix()}:{line}"]
 
     @property
     def key(self) -> tuple[str, str]:
@@ -463,7 +463,7 @@ def _register(hits: dict[tuple[str, str], Hit], hit: Hit) -> None:
         return
     existing.occurrences += 1
     if len(existing.locations) < 5:
-        existing.locations.append(f"{hit.path.name}:{hit.line}")
+        existing.locations.append(f"{hit.path.as_posix()}:{hit.line}")
 
 
 def env_checks(root: Path, *, tracked_names: set[str] | None) -> tuple[list[dict[str, Any]], list[str]]:
@@ -562,7 +562,7 @@ def build_findings(hits: Iterable[Hit]) -> list[dict[str, Any]]:
             severity=hit.severity,
             confidence=hit.confidence,
             evidence_items=[{
-                "source": hit.path.name,
+                "source": hit.path.as_posix(),
                 "locator": f"line {hit.line}",
                 "excerpt": hit.excerpt,
                 "redacted": True,
