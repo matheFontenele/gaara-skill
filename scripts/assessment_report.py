@@ -210,6 +210,8 @@ def _safe_coverage(coverage: dict[str, Any]) -> dict[str, Any]:
         "git_history_scanned", "public_keys_ignored", "include_tests",
         "include_examples", "framework", "application_checked", "route_files",
         "mutating_routes", "without_auth_reference", "middleware_present",
+        "supabase_detected", "sql_files", "tables_created", "tables_without_rls",
+        "permissive_policies", "client_files_with_service_role",
     }
     return {
         key: value for key, value in coverage.items()
@@ -299,7 +301,8 @@ def build_assessment(reports: list[tuple[str, dict[str, Any]]],
                     "plain_explanation": _plain_finding(finding),
                     "impact": plain(finding.get("impact", ""), 400),
                     "action": str((finding.get("recommendation") or {}).get("action", "")),
-                    "command": plain((finding.get("recommendation") or {}).get("command", ""), 300),
+                    "command": code_text(
+                        (finding.get("recommendation") or {}).get("command", ""), 600),
                     "evidence": _evidence_refs(finding),
                     "sources": [label],
                     "occurrences": 1,
@@ -447,15 +450,21 @@ def _developer_tool_detail(report: dict[str, Any]) -> str:
             mutating = coverage.get("mutating_routes", 0)
             parts.append(f"{coverage.get('framework', 'app')}: "
                          f"{routes} route file(s), {mutating} that change data")
+    elif tool == "data_exposure":
+        if not coverage.get("supabase_detected"):
+            parts.append("no database check (Supabase was not detected)")
+        else:
+            tables = coverage.get("tables_created", 0)
+            exposed = coverage.get("tables_without_rls", 0)
+            parts.append(f"database rules: {tables} table(s) created in SQL, "
+                         f"{exposed} without row level security")
     if not parts and coverage.get("files_scanned") is not None:
         parts.append(f"{coverage['files_scanned']} files")
     return ", ".join(parts) or "no coverage declared"
 
 
 def _developer_action(item: dict[str, Any]) -> str:
-    action = item.get("action", "")
-    command = item.get("command", "")
-    text = {
+    return {
         "rotate-credential": "Revoke this credential at the provider and issue a new one. "
                              "Deleting the line is not enough: the old credential keeps working.",
         "patch": "Apply the fix, then confirm it is deployed. Keep a way to roll back.",
@@ -464,10 +473,25 @@ def _developer_action(item: dict[str, Any]) -> str:
         "investigate": "Confirm it is real before changing anything; the evidence is in the file shown.",
         "monitor": "Keep it on the list and watch for changes; no change is needed now.",
         "none": "Nothing to execute. It stays on the list as context.",
-    }.get(action, "Decide with someone who knows this part of the app; do not change it blindly.")
+    }.get(item.get("action", ""),
+          "Decide with someone who knows this part of the app; do not change it blindly.")
+
+
+def code_text(value: Any, limit: int = 800) -> str:
+    """Keeps line breaks: a command the reader cannot copy is not a fix."""
+    raw = ANSI_RE.sub("", str(value or ""))
+    raw = CONTROL_RE.sub("", raw)
+    lines = [line.rstrip() for line in raw.strip().splitlines()]
+    return "\n".join(lines).strip()[:limit]
+
+
+def _developer_fix(item: dict[str, Any]) -> list[str]:
+    lines = [f"**What to do:** {md(_developer_action(item), 300)}"]
+    command = code_text(item.get("command", ""))
     if command:
-        text += f" Suggested command (run only after your approval): `{command}`"
-    return text
+        lines += ["", "Suggested fix (nothing was executed — run it only if you approve it):",
+                  "", "```", command, "```"]
+    return lines
 
 
 def _developer_checked(assessment: dict[str, Any]) -> list[str]:
@@ -520,11 +544,9 @@ def render_developer_markdown(assessment: dict[str, Any]) -> str:
         if finding["evidence"]:
             lines.append("**Where:** " + ", ".join(f"`{md(x, 160)}`" for x in finding["evidence"]))
         consequence = finding["impact"] or finding["plain_explanation"]
-        lines += [
-            f"**What happens if you ignore it:** {md(consequence, 400)}",
-            f"**What to do:** {md(_developer_action(finding), 400)}",
-            "",
-        ]
+        lines += [f"**What happens if you ignore it:** {md(consequence, 400)}"]
+        lines += _developer_fix(finding)
+        lines.append("")
 
     rest = findings[len(urgent):]
     if rest:

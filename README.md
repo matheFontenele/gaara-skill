@@ -118,7 +118,7 @@ Technical details (CVE, CVSS, file:line, sources) come after the explanation, no
 
 | Control | Behavior |
 |---|---|
-| Analysis scripts | Read-only: `log_triage.py`, `harden_check.py`, `php_audit.py`, `deps_audit.py`, `secrets_scan.py`, `app_surface.py`, `assessment_report.py`, `validate_report.py`, `ir_triage.sh` |
+| Analysis scripts | Read-only: `log_triage.py`, `harden_check.py`, `php_audit.py`, `deps_audit.py`, `secrets_scan.py`, `app_surface.py`, `data_exposure.py`, `assessment_report.py`, `validate_report.py`, `ir_triage.sh` |
 | Network access | Only with explicit `--online` (CVE sources) |
 | Secret handling | Passwords, tokens, cookies, JWTs, keys and e-mail addresses are redacted before output |
 | Changes | Require explicit approval in the same session, minimal scope, TTL, audit and rollback |
@@ -136,10 +136,10 @@ Gaara does not install tools, edit `sshd_config`, flush jails, disable firewalls
 ```text
 SKILL.md                  intent router, safety rules, output contract
 references/               17 focused modules loaded on demand
-scripts/                  11 analysis and reporting tools
+scripts/                  12 analysis and reporting tools
 assets/                   configuration examples
 docs/                     technical guide and marketplace material
-tests/                    271 tests, including golden outputs
+tests/                    285 tests, including golden outputs
 ```
 
 **Scripts**
@@ -152,6 +152,7 @@ tests/                    271 tests, including golden outputs
 | `deps_audit.py` | Dependency CVE inventory, SBOM and SARIF |
 | `secrets_scan.py` | Committed credentials, reported without ever printing the value |
 | `app_surface.py` | Next.js route auth, CORS, headers and client-side variables |
+| `data_exposure.py` | Supabase row level security and `service_role` exposure |
 | `assessment_report.py` | Consolidates saved JSON reports; `--audience developer` puts the gaps first |
 | `validate_report.py` | Refuses a report whose claims have no evidence |
 | `ir_triage.sh` | Read-only incident IoC collection |

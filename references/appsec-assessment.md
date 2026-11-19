@@ -2,7 +2,7 @@
 id: appsec-assessment
 version: 2.0.0
 requires: [finding-schema, severity-matrix, vuln-sources, legacy-stacks]
-scripts: [deps_audit.py, secrets_scan.py, app_surface.py, php_audit.py, harden_check.py]
+scripts: [deps_audit.py, secrets_scan.py, app_surface.py, data_exposure.py, php_audit.py, harden_check.py]
 -->
 
 # Project Vulnerability Assessment
@@ -111,14 +111,17 @@ If the only available fix is in a **different major version** (for example, `11.
 
 ```bash
 python3 scripts/app_surface.py /path/to/project --format md    # Next.js App Router
+python3 scripts/data_exposure.py /path/to/project --format md  # Supabase
 python3 scripts/php_audit.py /path/to/project --format md
 python3 scripts/secrets_scan.py /path/to/project --format md
 python3 scripts/harden_check.py --format md
 ```
 
-PHP is statically analyzed in full and the Next.js App Router in part. For any other JS/Python/Ruby framework, say that application code analysis **was not performed** — the dependency inventory does not replace it, and `app_surface.py` declares that gap in `not_evaluated` instead of returning a quiet "stable".
+PHP is statically analyzed in full; the Next.js App Router and the Supabase schema in part. For any other JS/Python/Ruby framework, say that application code analysis **was not performed** — the dependency inventory does not replace it, and `app_surface.py` declares that gap in `not_evaluated` instead of returning a quiet "stable".
 
 `app_surface.py` reports five patterns: a route file that exports `POST`/`PUT`/`PATCH`/`DELETE` with no authentication call and no auth import, CORS open to every origin, no security headers in `next.config`, `dangerouslySetInnerHTML`, and a `NEXT_PUBLIC_` name that looks like a secret. None of them proves exploitability: middleware may enforce authentication, CORS may be intentional, and the HTML may come from a trusted template. Every finding carries the counter-argument in `false_positive_notes` and the check that was not performed in `not_observed`. Read the route's neighbours (`middleware.ts`, the layout, the calling component) before presenting it as an open endpoint.
+
+`data_exposure.py` answers a different question, one that a dependency scan cannot see: with Supabase, the key in the browser is public by design, so what decides whether a table is readable is row level security. The script flags a table created in SQL without `enable row level security`, an explicit `disable`, a policy granted to `anon`/`public` whose condition is literally true, and a `service_role` reference inside a `use client` file. It reads migrations, never the database: a table or policy changed in the dashboard is outside its reach and is declared as such. Its `recommendation.command` is SQL and must be reviewed as a migration, with a rollback, before anyone runs it.
 
 `secrets_scan.py` matches known credential formats in the files git would publish. State its limits with the result: git history is not read, no provider is contacted, and a credential found is reported by `file:line` with a hash, never with the value. A Supabase `anon` key or a Firebase web API key is public by design; only `service_role` matters, and only when it reaches client-side code.
 
@@ -130,8 +133,8 @@ Source: <https://owasp.org/Top10/2025/> (retrieved 2026-10-29). Official transla
 
 | Code | Category | In this version | Tool |
 |---|---|---|---|
-| **A01** | Broken Access Control | ❌ **not assessed overall** | `app_surface.py` (Next.js only) flags a mutating route with no auth check in the file; authorization rules and row-level scoping still require human review |
-| **A02** | Security Misconfiguration | ✅ partial | `harden_check.py`, `php_audit.py`, `secrets_scan.py` (`.env` not ignored) |
+| **A01** | Broken Access Control | ❌ **not assessed overall** | `app_surface.py` (Next.js only) flags a mutating route with no auth check in the file; `data_exposure.py` flags a table reachable with the public key because row level security is off or the policy is open; authorization rules and per-row scoping still require human review |
+| **A02** | Security Misconfiguration | ✅ partial | `harden_check.py`, `php_audit.py`, `secrets_scan.py` (`.env` not ignored), `app_surface.py` (CORS, headers), `data_exposure.py` (RLS disabled) |
 | **A03** | Software Supply Chain Failures | ✅ | `deps_audit.py` |
 | **A04** | Cryptographic Failures | ✅ partial | `harden_check.py` (TLS), `php_audit.py` (weak hash, secret), `secrets_scan.py` (committed credential) |
 | **A05** | Injection | ✅ partial | `php_audit.py` (SQL, command, include, XSS), `app_surface.py` (`dangerouslySetInnerHTML`) |
