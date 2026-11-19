@@ -231,6 +231,23 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0)
         self.assertEqual(completed.stdout.strip(), "")
 
+    def test_a_package_path_that_does_not_exist_is_a_usage_error(self) -> None:
+        completed = run(CHECK, self.license, "--key", self.key,
+                        "--package", self.directory / "absent.tar.gz")
+        self.assertEqual(completed.returncode, 2)
+        self.assertIn("no package", completed.stderr)
+
+    def test_a_verified_signature_failing_another_check_is_not_called_valid(self) -> None:
+        """The header must agree with the exit code and with the Error line."""
+        with tempfile.TemporaryDirectory() as directory:
+            result = lc.check(signed(), PUBLIC, package=Path(directory), today=TODAY)
+        self.assertTrue(result["signature_verified"])
+        self.assertFalse(result["valid"])
+        text = lc.render(result, Path("buyer.json"), Path("public.txt"))
+        self.assertTrue(text.startswith("INVALID"), text.splitlines()[0])
+        self.assertIn("Signature Ed25519 verified", text)
+        self.assertIn("could not read the package", text)
+
     def test_no_network_module_is_imported(self) -> None:
         """A license check that phones home is not an offline license check."""
         for name in ("license_check.py", "ed25519.py"):

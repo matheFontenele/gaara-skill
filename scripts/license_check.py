@@ -268,7 +268,7 @@ def render(result: dict[str, Any], path: Path, key_path: Path) -> str:
         return "\n".join(lines)
 
     lines = [
-        f"VALID    {path}",
+        f"{'VALID    ' if result['valid'] else 'INVALID  '}{path}",
         f"  Product   Gaara · edition {edition} · {seat_text}",
         f"  Licensed  {license_.get('buyer')}",
         f"  Issued    {license_.get('issued_at')} · updates through "
@@ -309,6 +309,11 @@ def main(argv: list[str] | None = None) -> int:
     key_path = Path(args.key) if args.key else DEFAULT_KEY
     if not path.is_file():
         print(f"error: no license file at {path}", file=sys.stderr)
+        return 2
+    if args.package and not Path(args.package).is_file():
+        # A mistyped path is a usage mistake. Reporting it as an invalid license
+        # would tell a buyer with a good license that their license is bad.
+        print(f"error: no package at {args.package}", file=sys.stderr)
         return 2
     if not key_path.is_file():
         print(f"error: no public key at {key_path}\n"
