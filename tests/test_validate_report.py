@@ -70,6 +70,38 @@ def report(*findings, **overrides):
     return payload
 
 
+class TaxonomyTests(unittest.TestCase):
+    """The closed list is enforced by value, not only by prefix."""
+
+    def test_every_producer_category_passes_the_closed_list(self) -> None:
+        import deps_audit
+        import log_triage
+        import secrets_scan
+
+        producers = (set(log_triage.CATEGORIES) | set(deps_audit.SUPPLY_CHAIN_CATEGORIES)
+                     | set(secrets_scan.ALLOWED_CATEGORIES))
+        for category in sorted(producers):
+            errors = vr.validate_report(report(finding(category=category)))[0]
+            self.assertEqual(errors, [], f"{category}: {errors}")
+
+    def test_unknown_suffix_under_a_known_prefix_is_rejected(self) -> None:
+        errors = vr.validate_report(report(finding(category="code/tpyo")))[0]
+        self.assertTrue(any("closed list" in error for error in errors), errors)
+
+    def test_validator_list_is_not_missing_a_real_producer_category(self) -> None:
+        import deps_audit
+        import log_triage
+        import secrets_scan
+
+        producers = (set(log_triage.CATEGORIES) | set(deps_audit.SUPPLY_CHAIN_CATEGORIES)
+                     | set(secrets_scan.ALLOWED_CATEGORIES))
+        missing = {
+            category for category in producers
+            if category not in vr.CLOSED_CATEGORIES and not vr.CVE_CATEGORY_RE.match(category)
+        }
+        self.assertEqual(missing, set())
+
+
 class ValidatorTests(unittest.TestCase):
     def errors(self, payload) -> list[str]:
         errors, _ = vr.validate_report(payload)

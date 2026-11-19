@@ -118,7 +118,7 @@ Technical details (CVE, CVSS, file:line, sources) come after the explanation, no
 
 | Control | Behavior |
 |---|---|
-| Analysis scripts | Read-only: `log_triage.py`, `harden_check.py`, `php_audit.py`, `deps_audit.py`, `assessment_report.py`, `validate_report.py`, `ir_triage.sh` |
+| Analysis scripts | Read-only: `log_triage.py`, `harden_check.py`, `php_audit.py`, `deps_audit.py`, `secrets_scan.py`, `assessment_report.py`, `validate_report.py`, `ir_triage.sh` |
 | Network access | Only with explicit `--online` (CVE sources) |
 | Secret handling | Passwords, tokens, cookies, JWTs, keys and e-mail addresses are redacted before output |
 | Changes | Require explicit approval in the same session, minimal scope, TTL, audit and rollback |
@@ -136,10 +136,10 @@ Gaara does not install tools, edit `sshd_config`, flush jails, disable firewalls
 ```text
 SKILL.md                  intent router, safety rules, output contract
 references/               16 focused modules loaded on demand
-scripts/                  9 analysis and reporting tools
+scripts/                  10 analysis and reporting tools
 assets/                   configuration examples
 docs/                     technical guide and marketplace material
-tests/                    227 tests, including golden outputs
+tests/                    248 tests, including golden outputs
 ```
 
 **Scripts**
@@ -150,6 +150,7 @@ tests/                    227 tests, including golden outputs
 | `harden_check.py` | Linux posture, score, drift and coverage |
 | `php_audit.py` | Static PHP audit, including 5→8 migration blockers |
 | `deps_audit.py` | Dependency CVE inventory, SBOM and SARIF |
+| `secrets_scan.py` | Committed credentials, reported without ever printing the value |
 | `assessment_report.py` | Consolidates saved JSON reports |
 | `validate_report.py` | Refuses a report whose claims have no evidence |
 | `ir_triage.sh` | Read-only incident IoC collection |

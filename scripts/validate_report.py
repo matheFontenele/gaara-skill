@@ -54,6 +54,50 @@ NO_APPROVAL = {"none", "monitor", "investigate", "escalate"}
 CATEGORY_PREFIXES = {
     "detection", "posture", "cve", "supply-chain", "legacy", "code", "ir", "meta",
 }
+# Deliberately duplicated instead of imported: the validator must not inherit a
+# producer's mistake. `tests/test_validate_report.py` fails if the lists diverge.
+CLOSED_CATEGORIES = {
+    "detection/ssh-brute-force",
+    "detection/credential-stuffing",
+    "detection/scan-enumeration",
+    "detection/path-traversal",
+    "detection/rce-runtime",
+    "detection/sql-injection",
+    "detection/upload-webshell",
+    "detection/cryptomining",
+    "detection/exfiltration-c2",
+    "detection/api-abuse",
+    "detection/prompt-injection",
+    "posture/ssh-config",
+    "posture/firewall",
+    "posture/permissions",
+    "posture/tls",
+    "posture/secrets",
+    "posture/docker",
+    "posture/updates",
+    "cve/exposure",
+    "cve/patch-state",
+    "supply-chain/known-vulnerability",
+    "supply-chain/inventory-gap",
+    "supply-chain/unpinned-dependency",
+    "supply-chain/docker-base-image",
+    "supply-chain/os-package",
+    "legacy/eol-runtime",
+    "legacy/unsupported-dependency",
+    "legacy/migration-blocker",
+    "code/rce",
+    "code/injection",
+    "code/upload",
+    "code/secret-committed",
+    "code/missing-auth",
+    "code/insecure-config",
+    "code/data-exposure",
+    "ir/persistence",
+    "ir/lateral-movement",
+    "ir/evidence-integrity",
+    "meta/prompt-injection-attempt",
+    "meta/baseline-poisoning",
+}
 CATEGORY_RE = re.compile(r"^[a-z][a-z-]*/[a-z0-9][a-z0-9._-]*$")
 CVE_CATEGORY_RE = re.compile(r"^cve/cve-\d{4}-\d{4,}$", re.IGNORECASE)
 FINDING_ID_RE = re.compile(r"^F-\d{3,}$")
@@ -186,12 +230,10 @@ def validate_finding(finding: Any, position: int, *, require_origin: bool,
         prefix = category.split("/", 1)[0]
         if prefix not in CATEGORY_PREFIXES:
             errors.append(f"{label}: prefix outside the taxonomy ({prefix})")
-        elif prefix == "cve" and not (
-            CVE_CATEGORY_RE.match(category) or category in {"cve/exposure", "cve/patch-state"}
-        ):
-            errors.append(f"{label}: cve category outside the list ({category})")
         elif not CATEGORY_RE.match(category):
             errors.append(f"{label}: malformed category ({category})")
+        elif category not in CLOSED_CATEGORIES and not CVE_CATEGORY_RE.match(category):
+            errors.append(f"{label}: category outside the closed list ({category})")
 
     severity = text(finding.get("severity")).strip().lower()
     if severity not in SEVERITIES:

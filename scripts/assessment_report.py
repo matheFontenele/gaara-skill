@@ -454,7 +454,10 @@ def render_markdown(assessment: dict[str, Any]) -> str:
         if "dependencies" in coverage:
             coverage_text.append(f"{coverage['dependencies']} dependencies")
         if "manifests_found" in coverage:
-            coverage_text.append(f"{coverage.get('manifests_parsed', '?')}/{coverage['manifests_found']} manifests read")
+            coverage_text.append(
+                f"{coverage.get('manifests_parsed', '?')}/{coverage['manifests_found']} manifests read")
+        if "files_scanned" in coverage:
+            coverage_text.append(f"{coverage['files_scanned']} files read")
         limits = report.get("scan_limits") or {}
         if limits.get("php_files") is not None:
             coverage_text.append(f"{limits['php_files']} PHP files")

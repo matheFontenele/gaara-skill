@@ -2,7 +2,7 @@
 id: appsec-assessment
 version: 2.0.0
 requires: [finding-schema, severity-matrix, vuln-sources, legacy-stacks]
-scripts: [deps_audit.py, php_audit.py, harden_check.py]
+scripts: [deps_audit.py, secrets_scan.py, php_audit.py, harden_check.py]
 -->
 
 # Project Vulnerability Assessment
@@ -111,10 +111,13 @@ If the only available fix is in a **different major version** (for example, `11.
 
 ```bash
 python3 scripts/php_audit.py /path/to/project --format md
+python3 scripts/secrets_scan.py /path/to/project --format md
 python3 scripts/harden_check.py --format md
 ```
 
 Only PHP is statically analyzed in this version. For JS/Python/Ruby, say that code analysis **was not performed** — the dependency inventory does not replace it.
+
+`secrets_scan.py` matches known credential formats in the files git would publish. State its limits with the result: git history is not read, no provider is contacted, and a credential found is reported by `file:line` with a hash, never with the value. A Supabase `anon` key or a Firebase web API key is public by design; only `service_role` matters, and only when it reaches client-side code.
 
 ---
 
@@ -125,9 +128,9 @@ Source: <https://owasp.org/Top10/2025/> (retrieved 2026-10-29). Official transla
 | Code | Category | In this version | Tool |
 |---|---|---|---|
 | **A01** | Broken Access Control | ❌ **not assessed** | requires human review, route by route |
-| **A02** | Security Misconfiguration | ✅ partial | `harden_check.py`, `php_audit.py` |
+| **A02** | Security Misconfiguration | ✅ partial | `harden_check.py`, `php_audit.py`, `secrets_scan.py` (`.env` not ignored) |
 | **A03** | Software Supply Chain Failures | ✅ | `deps_audit.py` |
-| **A04** | Cryptographic Failures | ✅ partial | `harden_check.py` (TLS), `php_audit.py` (weak hash, secret) |
+| **A04** | Cryptographic Failures | ✅ partial | `harden_check.py` (TLS), `php_audit.py` (weak hash, secret), `secrets_scan.py` (committed credential) |
 | **A05** | Injection | ✅ partial | `php_audit.py` (SQL, command, include, XSS) |
 | **A06** | Insecure Design | ❌ **not assessed** | not automatable |
 | **A07** | Authentication Failures | ✅ partial | `php_audit.py` (session, hash), `log_triage.py` (stuffing) |

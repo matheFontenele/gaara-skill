@@ -245,7 +245,7 @@ The prefix indicates the nature of the finding:
 | `cve/` | known vulnerability with a CVE | `cve-2026-109618` (lowercase ID), `exposure`, `patch-state` |
 | `supply-chain/` | dependency, inventory and supply chain | `known-vulnerability`, `inventory-gap`, `unpinned-dependency`, `docker-base-image`, `os-package` |
 | `legacy/` | EOL stack | `eol-runtime`, `unsupported-dependency`, `migration-blocker` |
-| `code/` | static weakness in code | `rce`, `injection`, `upload` |
+| `code/` | static weakness in code | `rce`, `injection`, `upload`, `secret-committed`, `missing-auth`, `insecure-config`, `data-exposure` |
 | `ir/` | incident response | `persistence`, `lateral-movement`, `evidence-integrity` |
 | `meta/` | about the agent itself | `prompt-injection-attempt`, `baseline-poisoning` |
 
