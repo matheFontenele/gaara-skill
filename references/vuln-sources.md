@@ -33,6 +33,7 @@ Rule: if the fact is not in 1–4, it is not a fact yet. KEV and EPSS do not say
 | Question | Source | Why this one |
 |---|---|---|
 | Is my package X at version Y affected? | **OSV.dev** | understands ecosystems (Packagist, npm, PyPI, Go, crates, RubyGems, Maven, NuGet) and returns the fixed range |
+| Is my **interpreter/runtime** (PHP itself) at version Y affected? | **CVE Program record** + **php.net releases** | OSV is package-scoped and carries no entry for the interpreter, so the CVE record is the only machine-readable source of affected ranges |
 | What is the official CVSS? | **NVD** | canonical CVE record, with CWE and references |
 | Is this being exploited right now? | **CISA KEV** | catalog of confirmed exploitation in the field |
 | What is the chance of exploitation within 30 days? | **EPSS** | estimated probability, comparable across CVEs |
@@ -109,7 +110,31 @@ GET https://api.first.org/data/v1/epss?cve=CVE-2021-44228,CVE-2021-23337
 
 **Forbidden as a source:** `*.translate.goog`, search-engine caches and third-party PDFs. Machine translation inverts technical terms ("fail-open" ↔ "fail-closed") and is an injection surface. If the user sends a translated link, answer from the canonical source and say you swapped it.
 
-### 3.6 Canonical citation URL
+### 3.6 CVE Program records — for what OSV does not carry
+
+```http
+GET https://cveawg.mitre.org/api/cve/CVE-2026-115560
+```
+
+- No key. Returns the CVE 5.x record written by the assigning CNA: `cveMetadata.state`, `containers.cna.descriptions`, `metrics` (often CVSS 4.0), `affected[].versions` with `version`/`lessThan`/`lessThanOrEqual`, `references[].url`.
+- This is the only machine-readable source that answers "does this brand-new CVE affect PHP 8.4.27?" on the day it is published. NVD and OSV lag by hours to days; a CVE published minutes ago is already here.
+- The record states affected ranges and the reporter's description. It does **not** state that your application is exploitable: for an interpreter flaw the preconditions (a specific `ini` directive, a serializer, a gadget chain) are in the description for you to read, not to reduce to a score.
+- `scripts/runtime_check.py --cve` reads exactly this endpoint and compares it with the version the project declares. A record naming no PHP product, or a declaration that is only a range (`^8.1`), yields verdict `unknown` — never `not affected`.
+
+### 3.7 php.net releases — patch level and series support
+
+```http
+GET https://www.php.net/releases/index.php?json&version=8.4
+```
+
+- Returns `{"version": "8.4.28", "date": "19 Nov 2026", "tags": ["security"], "supported_versions": [...]}` for the newest release of that series.
+- `tags` containing `security` is the vendor saying the release fixes security issues. That supports "you are behind a security patch release"; it never supports naming which CVE is present.
+- `supported_versions: []` (or `museum: true`) marks a series with no supported branch left — the signal for `legacy/eol-runtime`. `museum` is set on the series php.net has moved to the archive; older series also omit `tags` entirely, because there is no release to tag.
+- Two traps this source creates, both of them silence that reads as safety:
+  - the newest release of a **dead** series is still "the latest release of that series" — `5.6.40` from 10 Jan 2019 compares equal to itself and looks patched. Equality with the last release of an unsupported branch is end of life, not currency;
+  - a CVE check that returns `not affected` on a dead series says nothing about the runtime's state, because flaws in that series are not fixed at all. The two answers must appear together or the second one lies.
+
+### 3.8 Canonical citation URL
 
 | Record cited | URL to use |
 |---|---|
@@ -119,6 +144,8 @@ GET https://api.first.org/data/v1/epss?cve=CVE-2021-44228,CVE-2021-23337
 | CISA KEV (catalog) | `https://www.cisa.gov/known-exploited-vulnerabilities-catalog` |
 | CISA alert/bulletin | exact URL published in the alert; if there is none, cite the record you opened and say the alert was context |
 | PHP support and end of life | `https://www.php.net/supported-versions.php` · `https://www.php.net/eol.php` |
+| PHP patch release | `https://www.php.net/releases/index.php?json&version=X.Y` · `https://www.php.net/ChangeLog-X.php` |
+| CVE record (CNA view) | `https://cveawg.mitre.org/api/cve/CVE-YYYY-NNNN` · `https://www.cve.org/CVERecord?id=CVE-YYYY-NNNN` |
 | PHP package | `https://packagist.org/packages/{vendor}/{package}` |
 | Debian | `https://security-tracker.debian.org/tracker/CVE-YYYY-NNNN` |
 | Ubuntu | `https://ubuntu.com/security/CVE-YYYY-NNNN` |

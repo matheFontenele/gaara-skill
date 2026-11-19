@@ -41,7 +41,7 @@ import log_triage as triage  # noqa: E402
 
 SCHEMA_VERSION = triage.SCHEMA_VERSION
 TOOL = "app_surface"
-GAARA_VERSION = "3.2.3"
+GAARA_VERSION = "3.2.4"
 TOOL_VERSION = "1.0.0"
 
 MAX_FILE_BYTES = 512 * 1024

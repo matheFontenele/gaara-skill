@@ -2,6 +2,29 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.2.4] — 2026-11-19
+
+### Added
+
+- **`runtime_check.py` — the interpreter becomes a subject.** A real run exposed that the PHP runtime appears in no inventory: `deps_audit.py` skips `require.php`, `FROM php:8.4-fpm` became a generic "Docker image without a layer scan", and OSV carries no Packagist entry for `php`. No manifest scan can report an interpreter advisory, however fresh it is. The script reads what the repository declares (`Dockerfile`, `config.platform.php`, `composer.lock` overrides, `.php-version`, `.tool-versions`, CI matrix), compares the patch level with `php.net`, and answers one CVE with `affected` / `not affected` / `unknown` from the CNA record — the same hour it is published, before NVD or OSV ingest it. `--cve-file` and `--releases-file` keep it usable air-gapped and keep the tests offline.
+- **A negative answer is a delivered answer.** A CVE that does not apply is recorded in `summary.checks` with the URL and the retrieval date instead of being omitted, so "we checked and it does not affect you" is auditable.
+- `references/vuln-sources.md` §3.6–3.7: the CVE Program record endpoint and the php.net release index, with what each can and cannot support as a claim.
+
+### Changed
+
+- **`deps_audit.py` declares the interpreter gap** in `not_evaluated` instead of implying the manifest scan covers the runtime.
+- `php_audit.py` points at `runtime_check.py` in its "runtime version not confirmed" note.
+- `assessment_report.py` carries the new tool's coverage, so its "not assessed" lines survive consolidation.
+
+### Behaviour worth knowing
+
+- **A dead series is not "up to date".** `FROM php:5.6.40` compared equal to the last release of its own abandoned branch and read as current. The release index says otherwise — `supported_versions: []` or `museum: true` — and that now produces `legacy/eol-runtime`, severity `high`, one finding per series with every declaration behind it. `php:5.6.30` gets the end-of-life finding and not also a "behind the latest patch" one: on a branch that receives no fixes, patch-lag is noise on top of the real message.
+- **A `not affected` verdict is not a statement about the runtime.** On an end-of-life series the CVE reason carries the second half — the series receives no security fixes at all, so the next record may land differently. Two answers, or the first one becomes reassurance.
+- A range such as `^8.1` yields `unknown`; only a pinned version can be compared, and the report says which part decided.
+- A series declared without a patch level (`php:8.4`) yields a `low` finding asking for the patch level — never "you are behind".
+- No CVSS in the record → `medium`, confidence `low`, with the absence stated; the script never invents a score.
+- The fixed version is the first thing in the impact text. An excerpt limit must not be what hides the remediation.
+
 ## [3.2.3] — 2026-11-19
 
 ### Fixed

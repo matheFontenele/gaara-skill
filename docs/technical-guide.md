@@ -252,7 +252,7 @@ A purchased license is a signed JSON file; nothing about it needs a server.
 
 ```bash
 python3 "$GAARA_HOME/scripts/license_check.py" buyer.json
-python3 "$GAARA_HOME/scripts/license_check.py" buyer.json --package gaara-3.2.3.tar.gz
+python3 "$GAARA_HOME/scripts/license_check.py" buyer.json --package gaara-3.2.4.tar.gz
 ```
 
 The signature is Ed25519 over the canonical form of `payload` (`json.dumps`, sorted keys, no whitespace, UTF-8), verified by `scripts/ed25519.py`, which implements RFC 8032 with the standard library and imports no network module. Exit codes are `0` valid, `1` invalid, `2` usage. When the signature fails, every field is printed as a claim rather than as fact, and an update window that has ended is a warning, not a failure: the license still covers the version the buyer received. Issuing is seller-side (`scripts/license_sign.py keygen` and `issue`) and `keygen` refuses to write the private key inside the repository.
@@ -262,7 +262,7 @@ The signature is Ed25519 over the canonical form of `payload` (`json.dumps`, sor
 The archive a buyer receives is produced by a script, because a digest that cannot be reproduced is not evidence:
 
 ```bash
-python3 scripts/package_build.py            # dist/gaara-3.2.3.tar.gz
+python3 scripts/package_build.py            # dist/gaara-3.2.4.tar.gz
 python3 scripts/package_build.py --output dist --allow-dirty --skip-key-check
 ```
 
@@ -333,6 +333,21 @@ PHP code audit:
 python3 "$GAARA_HOME/scripts/php_audit.py" /var/www/app --format md --output /tmp/php-audit.md
 python3 "$GAARA_HOME/scripts/php_audit.py" app/ --include-vendor
 ```
+
+PHP runtime (the interpreter, not the code):
+
+```bash
+# what the project declares, and how it compares with the latest patch release
+python3 "$GAARA_HOME/scripts/runtime_check.py" /var/www/app --online --format md
+
+# a CVE that just dropped: does it apply to the declared runtime?
+python3 "$GAARA_HOME/scripts/runtime_check.py" /var/www/app --cve CVE-2026-115560 --format md
+
+# air-gapped: a saved CVE 5.x record answers the same question
+python3 "$GAARA_HOME/scripts/runtime_check.py" /var/www/app --cve-file cve-2026-115560.json
+```
+
+`runtime_check.py` reads what the repository declares (`Dockerfile`, `config.platform.php`, `.php-version`, `.tool-versions`) and never claims to know what is loaded on the host. A version range such as `^8.1` yields `unknown`, not `not affected`, because the running patch level is what decides. It queries nothing unless `--online` or `--cve` is given.
 
 Posture and drift:
 

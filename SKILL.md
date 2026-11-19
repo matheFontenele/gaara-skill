@@ -1,7 +1,7 @@
 ---
 name: gaara
 description: Defensive security copilot for Linux servers and web applications. Triages auth and web logs for brute force, credential stuffing, scanning, path traversal, exploitation attempts and API abuse; investigates possible compromise; runs guided incident response; audits legacy and end-of-life stacks (PHP 5 and other unpatched runtimes) for dangerous patterns and missing patches; inventories project dependencies and correlates them with known vulnerabilities (CVE via OSV/NVD, active exploitation via CISA KEV, priority via EPSS), mapping findings to OWASP Top 10:2025; recommends and verifies hardening for SSH, firewall, fail2ban, TLS, file permissions and secrets. Use when the user asks to analyze logs, investigate suspicious activity, check server security posture, respond to an incident, evaluate an emergency CVE, check whether a project has vulnerabilities, or harden a server. Also triggers on Portuguese requests about segurança, logs, invasão, vulnerabilidade, OWASP, CVE, hardening and vulnerabilidades.
-version: 3.2.3
+version: 3.2.4
 license: Commercial
 ---
 
@@ -45,9 +45,9 @@ Identify the profile before choosing a script. What does not apply is declared i
 
 | Signal | Profile | Runs | Does **not** run (goes to `not_evaluated`) |
 |---|---|---|---|
-| Web application repository, no host access (macOS, laptop, Vercel) | `app` | `deps_audit.py`, `secrets_scan.py`, `app_surface.py` when the framework is Next.js, `data_exposure.py` when the database is Supabase, `php_audit.py` when the code is PHP | `harden_check.py`, `log_triage.py`, `ir_triage.sh` — there are no host logs or SSH/firewall here |
+| Web application repository, no host access (macOS, laptop, Vercel) | `app` | `deps_audit.py`, `secrets_scan.py`, `app_surface.py` when the framework is Next.js, `data_exposure.py` when the database is Supabase, `php_audit.py` and `runtime_check.py` when the code is PHP | `harden_check.py`, `log_triage.py`, `ir_triage.sh` — there are no host logs or SSH/firewall here |
 | Linux server, with host access | `host` | `log_triage.py`, `harden_check.py`, `ir_triage.sh`, `deps_audit.py` on the deployed project | `php_audit.py` only if the code is available |
-| Legacy PHP application | `php` | `php_audit.py`, `deps_audit.py`, `legacy-stacks.md` | the rest, unless the request also covers the host or the logs |
+| Legacy PHP application | `php` | `php_audit.py`, `runtime_check.py`, `deps_audit.py`, `legacy-stacks.md` | the rest, unless the request also covers the host or the logs |
 
 ### Routes — open only the required reference
 
@@ -64,6 +64,7 @@ Identify the profile before choosing a script. What does not apply is declared i
 | "PHP 5", "legacy system", "EOL", "no patch", "how do I compensate" | `references/legacy-stacks.md` |
 | "audit the PHP code", "is there eval/SQL injection in the code?", "what breaks on PHP 8?", "removed function" | `references/legacy-stacks.md` §5 + `scripts/php_audit.py` |
 | "does my project have any vulnerabilities?", "are there CVEs in the dependencies?", "how do we score on OWASP?", "where do I start?" | `references/appsec-assessment.md` + `scripts/deps_audit.py` |
+| "is my PHP patched?", "does CVE-… affect my version?", "a critical CVE dropped today" | `references/emergency-cve.md` + `scripts/runtime_check.py` |
 | "is my app safe?", "I built this with AI", "I don't know security — what should I fix first?" | `references/plain-language.md` + `scripts/assessment_report.py --audience developer` (+ the scanner route) |
 | "are there keys or passwords committed?", "I built this with AI — is anything exposed?", "check the repo for secrets" | `scripts/secrets_scan.py` (+ `references/appsec-assessment.md` §6 when exposure matters) |
 | "is my API open?", "does this route need a login?", "is CORS wrong?", "did I leak a key to the browser?" | `scripts/app_surface.py` + `references/appsec-assessment.md` §4.4 |
@@ -115,6 +116,7 @@ A question about an EOL runtime in October 2026 **is** a question about PHP2Shel
 | `scripts/php_audit.py` | static PHP code audit: execution, inclusion, SQL, upload, secrets and 5→8 blockers | No |
 | `scripts/harden_check.py` | Linux posture: SSH, firewall, kernel, permissions, TLS, Docker, ports, updates and drift vs. baseline | No |
 | `scripts/deps_audit.py` | inventory/CVE, CycloneDX/SPDX SBOM, SARIF 2.1.0 and JSON comparison; network only with `--online` | No |
+| `scripts/runtime_check.py` | PHP interpreter as the subject: the declared version, whether the series is still supported, whether it is behind the latest patch release, and whether one CVE record applies to it; network only with `--online`/`--cve` | No |
 | `scripts/secrets_scan.py` | committed credentials in the working tree: AWS, Stripe, GitHub, Slack, OpenAI, npm, Google, private keys, connection strings and Supabase `service_role`; never prints the value | No |
 | `scripts/app_surface.py` | Next.js App Router: mutating routes with no auth check in the file, open CORS, missing security headers, `dangerouslySetInnerHTML`, `NEXT_PUBLIC_*` names that should not ship to the browser | No |
 | `scripts/data_exposure.py` | Supabase: a table created without row level security, an explicit `disable`, a policy open to `anon`/`public`, and `service_role` reached from browser code | No |

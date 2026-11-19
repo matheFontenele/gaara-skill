@@ -212,6 +212,7 @@ def _safe_coverage(coverage: dict[str, Any]) -> dict[str, Any]:
         "mutating_routes", "without_auth_reference", "middleware_present",
         "supabase_detected", "sql_files", "tables_created", "tables_without_rls",
         "permissive_policies", "client_files_with_service_role",
+        "declared_versions", "series_checked", "cve_checked", "online", "files_visited",
     }
     return {
         key: value for key, value in coverage.items()
@@ -468,6 +469,17 @@ def _developer_tool_detail(report: dict[str, Any]) -> str:
         limits = report.get("scan_limits") or {}
         if limits.get("php_files") is not None:
             parts.append(f"{limits['php_files']} PHP files")
+    elif tool == "runtime_check":
+        versions = coverage.get("declared_versions")
+        if versions:
+            parts.append(f"{versions} declared PHP version(s)")
+        series = coverage.get("series_checked", 0)
+        if series:
+            parts.append(f"{series} PHP series checked")
+        if coverage.get("cve_checked"):
+            parts.append(f"{coverage['cve_checked']} CVE record(s) compared with the declared version")
+        if series == 0:
+            parts.append("no patch-level check (--online not used)")
     elif tool == "harden_check":
         if isinstance(report.get("score"), (int, float)):
             parts.append(f"host configuration, score {report['score']} out of 100")

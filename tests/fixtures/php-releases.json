@@ -1,0 +1,7 @@
+[
+  {"fixture_note": "Fixture data derived from public PHP release records.", "version": "8.2.36", "date": "19 Nov 2026", "tags": ["security"]},
+  {"fixture_note": "Fixture data derived from public PHP release records.", "version": "8.3.37", "date": "19 Nov 2026", "tags": ["security"]},
+  {"fixture_note": "Fixture data derived from public PHP release records.", "version": "8.4.28", "date": "19 Nov 2026", "tags": ["security"]},
+  {"fixture_note": "Fixture data derived from public PHP release records.", "version": "8.5.13", "date": "19 Nov 2026", "tags": ["security"]},
+  {"fixture_note": "Fixture data derived from the public PHP release index.", "version": "5.6.40", "date": "10 Jan 2019", "museum": true, "supported_versions": []}
+]

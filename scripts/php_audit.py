@@ -1241,7 +1241,8 @@ class Auditor:
         if not self.php_files:
             notes.append("no PHP file was found in the given paths")
         if not any(item["category"] == "legacy/eol-runtime" for item in findings):
-            notes.append("effective runtime version not confirmed; run phpquery/php-fpm -i on the server")
+            notes.append("effective runtime version not confirmed; run php -i / php-fpm -i on the "
+                         "server, and runtime_check.py for the declared version and its CVEs")
         notes.extend(self.read_errors)
         notes = list(dict.fromkeys(notes))
 

@@ -83,6 +83,31 @@ Endpoints, rate limits, cache and citation rules are in `vuln-sources.md`. Do no
 
 You cannot protect what you do not know you have.
 
+The fastest path from a headline to a defensible answer is the CVE record itself,
+not the article about it. `runtime_check.py` reads the CNA record, compares the
+affected ranges with the version the project declares, and prints a verdict with
+the URL and the retrieval date:
+
+```bash
+# does this CVE apply to the PHP version this project declares?
+python3 scripts/runtime_check.py /var/www/app --cve CVE-2026-115560 --format md
+
+# no network: a saved CVE 5.x record answers the same question
+python3 scripts/runtime_check.py /var/www/app --cve-file cve-2026-115560.json
+```
+
+A verdict of `not affected` is a delivered answer and belongs in the record; a
+constraint such as `^8.1` yields `unknown`, because the patch level that runs is
+the one that decides. The record tells you the ranges and the reporter's
+preconditions — whether *your* application has the gadget chain, the exposed
+endpoint or the directive enabled is a question for Phase II, not for the score.
+
+`not affected` answers only the question that was asked. On a series that has
+reached end of life the honest answer has two halves: this record does not cover
+your version, **and** the series receives no security fixes at all, so the next
+record may. The script emits `legacy/eol-runtime` alongside the CVE check for
+exactly that reason; report both or the first half becomes reassurance.
+
 ```bash
 # PHP (host)
 php -v 2>/dev/null

@@ -24,7 +24,7 @@ Usage:
     python3 license_check.py
     python3 license_check.py buyer.json
     python3 license_check.py buyer.json --key assets/license-public-key.txt
-    python3 license_check.py buyer.json --package gaara-3.2.3.tar.gz
+    python3 license_check.py buyer.json --package gaara-3.2.4.tar.gz
     python3 license_check.py buyer.json --json
 
 Exit codes: 0 valid | 1 signature or terms do not hold | 2 usage or unreadable file.

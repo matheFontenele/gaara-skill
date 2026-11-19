@@ -64,7 +64,7 @@ except ModuleNotFoundError:  # pragma: no cover - older environment
 
 SCHEMA_VERSION = "1.2"
 SCRIPT_ORIGIN = "script"
-GAARA_VERSION = "3.2.3"
+GAARA_VERSION = "3.2.4"
 TOOL = "deps_audit"
 USER_AGENT = f"gaara-deps-audit/{GAARA_VERSION} (+https://github.com/matheFontenele/gaara-skill)"
 EXCERPT_MAX = 500
@@ -2259,6 +2259,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         "source code outside PHP: no static analyzer in this version",
         "business logic, authorization rules and secrets outside manifests",
         "zero-days and flaws not yet published in OSV/NVD",
+        # The interpreter runs the application and appears in no manifest. OSV
+        # carries no Packagist entry for `php`, so a manifest scan cannot see
+        # a PHP advisory however fresh it is — say it instead of implying
+        # coverage the inventory does not have.
+        "the language runtime itself (PHP interpreter): not a package in any manifest, "
+        "and OSV has no Packagist entry for php — use runtime_check.py --cve",
     ]
     if inventory.docker_images:
         not_evaluated.append("Docker image layers: no scanner (Trivy/Grype) in this version")
