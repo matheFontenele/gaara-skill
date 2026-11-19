@@ -232,6 +232,45 @@ class DeveloperAudienceTests(unittest.TestCase):
         for claim in ("is secure", "no vulnerabilities", "all clear", "you can ship"):
             self.assertNotIn(claim, text.lower())
 
+    def test_one_line_reported_by_two_scanners_is_counted_once(self) -> None:
+        """Two checks describing the same line must not read as two things to fix."""
+        line = [{"source": "app/components/AdminPanel.tsx", "locator": "line 9"}]
+        app = report("app_surface", "code/secret-committed", title="Public variable is exposed",
+                     evidence=line)
+        data = report("data_exposure", "code/data-exposure",
+                      title="Service role key in the browser", evidence=line)
+
+        assessment = self.build(("app", app), ("data", data))
+        text = ar.render_developer_markdown(assessment)
+
+        self.assertEqual(len(ar._places(assessment["findings"])), 1)
+        self.assertIn("1 place(s) in your project", text)
+        self.assertIn("(2 findings, 1 places)", text)
+        self.assertIn("The same line was also reported as", text)
+        # Both claims survive: collapsing the count must not hide one of them.
+        self.assertIn("Public variable is exposed", text)
+        self.assertIn("Service role key in the browser", text)
+
+    def test_an_urgent_place_is_never_dropped_from_the_report(self) -> None:
+        """The fix section caps at three; the rest must still be visible and labelled."""
+        reports = []
+        for index in range(5):
+            reports.append((f"r{index}", report(
+                "app_surface", "code/missing-auth", title=f"Open route {index}",
+                evidence=[{"source": f"app/api/r{index}.ts", "locator": "line 4"}])))
+        text = ar.render_developer_markdown(self.build(*reports))
+
+        self.assertIn("5 place(s) in your project to look at, 5 of them urgent", text)
+        for index in range(5):
+            self.assertIn(f"Open route {index}", text)
+        self.assertIn("The report expands the first three urgent places", text)
+
+    def test_two_findings_without_evidence_are_not_merged(self) -> None:
+        one = report("app_surface", "code/missing-auth", title="Open route")
+        two = report("secrets_scan", "code/secret-committed", title="Committed key")
+        assessment = self.build(("a", one), ("b", two))
+        self.assertEqual(len(ar._places(assessment["findings"])), 2)
+
     def test_action_sentence_replaces_analyst_jargon(self) -> None:
         payload = report("secrets_scan", "code/secret-committed", title="Committed Stripe key")
         payload["findings"][0]["recommendation"] = {

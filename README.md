@@ -139,7 +139,7 @@ references/               17 focused modules loaded on demand
 scripts/                  15 analysis, reporting and licensing tools
 assets/                   configuration examples
 docs/                     technical guide and marketplace material
-tests/                    326 tests, including golden outputs
+tests/                    329 tests, including golden outputs
 ```
 
 **Scripts**

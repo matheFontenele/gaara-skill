@@ -22,7 +22,8 @@ All notable changes to Gaara. The format follows Keep a Changelog and semantic v
 ### Fixed
 
 - `secrets_scan.py` cited a finding by file name alone, so two files with the same name were indistinguishable. `source` and `locations` now carry the full relative path.
-- The aggregated report counted the same underlying issue once per scanner that saw it; this is documented as a known limitation while the remaining duplicates are deduplicated.
+- The developer report counted the same line once per scanner that described it, so a `service_role` key reached from a browser component was "8 things to look at" and appeared twice with the same severity — once expanded as urgent, once in the table. Claims are now grouped by `file:line`: the place is counted once, both claims are named under "The same line was also reported as", and the headline reads "7 places, 5 urgent (8 findings, 7 places)".
+- The developer headline counted urgent findings without relation to what the report rendered: it said "6 urgent" while expanding three and listing the other two in a table with no urgency marker. The count now comes from the rendered places, and the table states how many urgent rows it holds.
 
 ## [3.1.0] — 2026-11-19
 

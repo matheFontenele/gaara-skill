@@ -400,20 +400,52 @@ def _developer_project(assessment: dict[str, Any]) -> str:
     return "your project"
 
 
-def _developer_headline(assessment: dict[str, Any]) -> str:
-    summary = assessment["summary"]
-    counts = summary["severity_counts"]
-    urgent = counts["critical"] + counts["high"]
-    total = summary["unique_findings"]
+def _places(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Groups claims that point at the same file and line.
+
+    Two scanners can describe one line in different words — `app_surface` calls
+    it a public variable, `data_exposure` calls it a service role key in the
+    browser — and counting it twice tells the reader there is more to fix than
+    there is. The claims stay intact; only the count and the heading collapse.
+    """
+    grouped: dict[str, dict[str, Any]] = {}
+    for item in findings:
+        ref = item["evidence"][0] if item["evidence"] else ""
+        key = ref or f"title:{item['title'].lower()}"
+        place = grouped.get(key)
+        if place is None:
+            grouped[key] = {"ref": ref, "claims": [item], "severity": item["severity"]}
+            continue
+        place["claims"].append(item)
+        if SEVERITY_ORDER[item["severity"]] < SEVERITY_ORDER[place["severity"]]:
+            place["severity"] = item["severity"]
+
+    places = list(grouped.values())
+    for place in places:
+        place["claims"].sort(key=lambda claim: (SEVERITY_ORDER[claim["severity"]],
+                                                claim["title"].lower()))
+    places.sort(key=lambda place: (SEVERITY_ORDER[place["severity"]],
+                                   place["claims"][0]["title"].lower()))
+    return places
+
+
+def _developer_headline(assessment: dict[str, Any], places: list[dict[str, Any]]) -> str:
+    urgent = sum(1 for place in places if place["severity"] in {"critical", "high"})
+    claims = assessment["summary"]["unique_findings"]
     if urgent:
-        return (f"{total} thing(s) to look at, {urgent} of them urgent. "
-                "Urgent here means someone could use it without much effort — "
-                "it does not mean it has already happened.")
-    if total:
-        return (f"{total} thing(s) to fix when you can. Nothing in this list is urgent, "
-                "but an easy fix now is cheaper than an incident later.")
-    return ("Nothing was found in what was checked. That is not the same as safe: "
-            "the list below says what was not checked.")
+        text = (f"{len(places)} place(s) in your project to look at, {urgent} of them "
+                "urgent. Urgent means someone could use it without much effort — it is "
+                "not evidence that it already happened.")
+    elif places:
+        text = (f"{len(places)} place(s) to fix when you can. Nothing in this list is "
+                "urgent, but an easy fix now is cheaper than an incident later.")
+    else:
+        return ("Nothing was found in what was checked. That is not the same as safe: "
+                "the list below says what was not checked.")
+    if claims and claims != len(places):
+        text += (f" Two checks describing the same line are counted once "
+                 f"({claims} findings, {len(places)} places).")
+    return text
 
 
 def _developer_tool_detail(report: dict[str, Any]) -> str:
@@ -485,12 +517,17 @@ def code_text(value: Any, limit: int = 800) -> str:
     return "\n".join(lines).strip()[:limit]
 
 
-def _developer_fix(item: dict[str, Any]) -> list[str]:
-    lines = [f"**What to do:** {md(_developer_action(item), 300)}"]
-    command = code_text(item.get("command", ""))
-    if command:
+def _developer_place_fix(place: dict[str, Any]) -> list[str]:
+    """One fix block per place, carrying every distinct command the checks proposed."""
+    lines = [f"**What to do:** {md(_developer_action(place['claims'][0]), 300)}"]
+    commands: list[str] = []
+    for claim in place["claims"]:
+        command = code_text(claim.get("command", ""))
+        if command and command not in commands:
+            commands.append(command)
+    if commands:
         lines += ["", "Suggested fix (nothing was executed — run it only if you approve it):",
-                  "", "```", command, "```"]
+                  "", "```", "\n\n".join(commands), "```"]
     return lines
 
 
@@ -504,14 +541,14 @@ def _developer_checked(assessment: dict[str, Any]) -> list[str]:
 
 def render_developer_markdown(assessment: dict[str, Any]) -> str:
     """Report for someone who cannot audit the scanner: gaps come first, jargon last."""
-    summary = assessment["summary"]
     findings = assessment["findings"]
     project = _developer_project(assessment)
+    places = _places(findings)
 
     lines = [
         f"# Security check — {project}",
         "",
-         _developer_headline(assessment),
+        _developer_headline(assessment, places),
         "",
         "## What I checked",
         "",
@@ -532,35 +569,50 @@ def render_developer_markdown(assessment: dict[str, Any]) -> str:
         lines += ["", f"- {len(assessment['inferred_findings'])} item(s) came from the agent's reasoning, "
                       "not from a scanner, and were left out of the counts."]
 
-    urgent = [item for item in findings if item["severity"] in {"critical", "high"}][:3]
+    urgent = [place for place in places if place["severity"] in {"critical", "high"}][:3]
     lines += ["", "## Fix today", ""]
     if not urgent:
         lines += ["Nothing in what was checked is urgent.", ""]
-    for index, finding in enumerate(urgent, 1):
+    for index, place in enumerate(urgent, 1):
+        claim = place["claims"][0]
         lines += [
-            f"### {index}. {SEVERITY_LABEL[finding['severity']]} — {md(finding['title'], 200)}",
+            f"### {index}. {SEVERITY_LABEL[place['severity']]} — {md(claim['title'], 200)}",
             "",
         ]
-        if finding["evidence"]:
-            lines.append("**Where:** " + ", ".join(f"`{md(x, 160)}`" for x in finding["evidence"]))
-        consequence = finding["impact"] or finding["plain_explanation"]
+        if claim["evidence"]:
+            lines.append("**Where:** " + ", ".join(f"`{md(x, 160)}`" for x in claim["evidence"]))
+        consequence = claim["impact"] or claim["plain_explanation"]
         lines += [f"**What happens if you ignore it:** {md(consequence, 400)}"]
-        lines += _developer_fix(finding)
+        also = place["claims"][1:]
+        if also:
+            lines += ["", "The same line was also reported as:"]
+            for other in also:
+                sources = "`, `".join(md(source, 40) for source in other["sources"])
+                lines.append(f"- {md(other['title'], 160)} (`{sources}`)")
+            lines.append("")
+        lines += _developer_place_fix(place)
         lines.append("")
 
-    rest = findings[len(urgent):]
+    rest = places[len(urgent):]
     if rest:
-        lines += ["## Everything else", "",
+        urgent_left = sum(1 for place in rest if place["severity"] in {"critical", "high"})
+        lines += ["## The rest", "",
                   "| Severity | What | Where | Confidence |",
                   "|---|---|---|---|"]
-        for finding in rest:
-            where = ", ".join(finding["evidence"]) or "no structured reference"
+        for place in rest:
+            claim = place["claims"][0]
+            where = ", ".join(claim["evidence"]) or "no structured reference"
+            extra = (f" (+{len(place['claims']) - 1} more claim on this line)"
+                     if len(place["claims"]) > 1 else "")
             lines.append(
-                f"| {SEVERITY_LABEL[finding['severity']]} | {md(finding['title'], 160)} | "
-                f"{md(where, 160)} | {md(finding['confidence'], 20)} |")
+                f"| {SEVERITY_LABEL[place['severity']]} | {md(claim['title'], 160)}{extra} | "
+                f"{md(where, 160)} | {md(claim['confidence'], 20)} |")
+        if urgent_left:
+            lines += ["", f"Rows marked High are urgent too. The report expands the first "
+                          f"three urgent places and lists the other {urgent_left} here."]
         lines.append("")
 
-    next_step = (md(_developer_action(findings[0]), 400) if findings
+    next_step = (md(_developer_action(places[0]["claims"][0]), 400) if places
                  else "Decide what to check next; the gaps above are the map.")
     lines += ["## Next step", "", next_step, "",
               "Every item that changes your app needs your explicit approval first: "
