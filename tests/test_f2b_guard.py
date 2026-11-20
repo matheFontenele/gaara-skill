@@ -26,6 +26,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import approval  # noqa: E402
+
 SCRIPT = ROOT / "scripts" / "f2b_guard.py"
 LOG_TRIAGE = ROOT / "scripts" / "log_triage.py"
 EXAMPLE = ROOT / "assets" / "config.example.json"
@@ -117,6 +120,7 @@ class F2bGuardTest(unittest.TestCase):
         self.audit_path = self.tmp / "audit.jsonl"
         self.socket_path = self.tmp / "fail2ban.sock"
         self.config_path = self.tmp / "config.json"
+        self.state_dir = self.tmp / "state"
         self.set_state(sshd=[], **{"nginx-http-auth": []})
         self.write_config()
 
@@ -158,7 +162,8 @@ class F2bGuardTest(unittest.TestCase):
         env: dict[str, str] | None = None,
         timeout: int = 60,
     ) -> subprocess.CompletedProcess[str]:
-        command = [sys.executable, str(SCRIPT), "--config", str(self.config_path)]
+        command = [sys.executable, str(SCRIPT), "--config", str(self.config_path),
+                   "--state-dir", str(self.state_dir)]
         if fmt:
             command += ["--format", fmt]
         command += list(args)
@@ -169,6 +174,27 @@ class F2bGuardTest(unittest.TestCase):
         if env:
             run_env.update(env)
         return subprocess.run(command, capture_output=True, text=True, check=False, timeout=timeout, env=run_env)
+
+    def approval_args(
+        self,
+        args: list[str],
+        *,
+        by: str = "tester",
+        minutes: int = 10,
+        now: str = NOW,
+    ) -> list[str]:
+        """Mint a real nonce for the action the dry-run describes.
+
+        Runs the dry-run first so the digest is the one the tool computed, not
+        a reimplementation of it in the test.
+        """
+        dry = self.f2b(*args, fmt="json")
+        self.assertEqual(dry.returncode, 0, dry.stderr)
+        digest = json.loads(dry.stdout)["approval_digest"]
+        record = approval.mint(digest, by, minutes=minutes,
+                               directory=str(self.state_dir),
+                               now=approval.parse_iso(now))
+        return [*args, "--execute", "--approval", record["nonce"]]
 
     def ban_args(
         self,
@@ -196,9 +222,9 @@ class F2bGuardTest(unittest.TestCase):
         if correlation:
             args += ["--correlation-id", correlation]
         if execute:
-            args += ["--execute"]
-            if approved is not None:
-                args += ["--approved-by", approved]
+            if approved is None:
+                return [*args, "--execute"]
+            return self.approval_args(args, by=approved, now=now)
         return args
 
     def unban_args(
@@ -216,9 +242,9 @@ class F2bGuardTest(unittest.TestCase):
             "--reason", "falso positivo",
         ]
         if execute:
-            args += ["--execute"]
-            if approved is not None:
-                args += ["--approved-by", approved]
+            if approved is None:
+                return [*args, "--execute"]
+            return self.approval_args(args, by=approved, now=now)
         return args
 
     def sweep_args(
@@ -233,9 +259,9 @@ class F2bGuardTest(unittest.TestCase):
         if limit is not None:
             args += ["--limit", str(limit)]
         if execute:
-            args += ["--execute"]
-            if approved is not None:
-                args += ["--approved-by", approved]
+            if approved is None:
+                return [*args, "--execute"]
+            return self.approval_args(args, by=approved, now=now)
         return args
 
     def ban(self, ip: str, **kwargs) -> subprocess.CompletedProcess[str]:
@@ -281,18 +307,84 @@ class F2bGuardTest(unittest.TestCase):
         self.assertFalse(self.audit_path.exists())
         self.assertIn("SIMULATION", result.stdout)
         self.assertIn("203.0.113.45", result.stdout)
+        self.assertIn("Approval required", result.stdout)
 
         report = json.loads(self.f2b(*self.ban_args("203.0.113.45"), fmt="json").stdout)
         self.assertEqual(report["status"], "planned")
         self.assertEqual(report["ttl"], 86400)
         self.assertIn("banip", report["command"])
         self.assertIn("unbanip", report["rollback"])
+        self.assertEqual(len(report["approval_digest"]), 64)
+        self.assertTrue(report["approval"]["required"])
+
+    def test_dry_run_writes_the_request_file_private(self) -> None:
+        request = self.tmp / "request.json"
+        result = self.f2b(
+            "--request-out", str(request), *self.ban_args("203.0.113.45"), fmt="json"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["approval"]["request_path"], str(request))
+        self.assertEqual(stat.S_IMODE(request.stat().st_mode), 0o600)
+        payload = json.loads(request.read_text(encoding="utf-8"))
+        self.assertEqual(payload["action"], "ban")
+        self.assertEqual(payload["digest"], report["approval_digest"])
+        self.assertEqual(payload["params"]["ip"], "203.0.113.45")
+        self.assertEqual(self.mutations(), [])
 
     def test_execute_requires_approved_by(self) -> None:
         result = self.f2b(*self.ban_args("203.0.113.45", execute=True, approved=None))
         self.assertEqual(result.returncode, 2)
+        self.assertIn("--approval", result.stderr)
         self.assertEqual(self.mutations(), [])
         self.assertFalse(self.audit_path.exists())
+
+    def test_execute_refuses_an_unknown_nonce(self) -> None:
+        args = [*self.ban_args("203.0.113.45"), "--execute", "--approval", "A" * 24]
+        result = self.f2b(*args)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("no approval record", result.stderr)
+        self.assertEqual(self.mutations(), [])
+
+    def test_execute_refuses_a_reused_nonce(self) -> None:
+        args = self.ban_args("203.0.113.45", execute=True)
+        first = self.f2b(*args)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        before = len(self.mutations())
+        second = self.f2b(*args)
+        self.assertEqual(second.returncode, 2)
+        self.assertIn("already used", second.stderr)
+        self.assertEqual(len(self.mutations()), before)
+
+    def test_execute_refuses_an_expired_nonce(self) -> None:
+        args = self.ban_args("203.0.113.45", execute=True)
+        args[args.index("--now") + 1] = "2026-10-24T23:30:00Z"
+        result = self.f2b(*args)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("expired", result.stderr)
+        self.assertEqual(self.mutations(), [])
+
+    def test_execute_refuses_a_nonce_minted_for_another_action(self) -> None:
+        minted = self.approval_args(self.ban_args("203.0.113.45"))
+        nonce = minted[minted.index("--approval") + 1]
+        other = [
+            *self.ban_args("198.51.100.7"), "--execute", "--approval", nonce,
+        ]
+        result = self.f2b(*other)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("different action", result.stderr)
+        self.assertEqual(self.mutations(), [])
+        self.assertEqual(self.state()["sshd"], [])
+
+    def test_execute_refuses_an_approver_that_does_not_match_the_record(self) -> None:
+        args = [
+            *self.ban_args("203.0.113.45", execute=True),
+            "--approved-by", "someone-else",
+        ]
+        result = self.f2b(*args)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("does not match", result.stderr)
+        self.assertEqual(self.mutations(), [])
 
     def test_ban_execute_changes_state_and_writes_audit(self) -> None:
         result = self.ban("203.0.113.45", correlation="gaara-test-ban")
@@ -389,10 +481,10 @@ class F2bGuardTest(unittest.TestCase):
         self.assertFalse(self.audit()[1]["verified_banned"])
 
     def test_secrets_are_redacted_even_in_audit(self) -> None:
-        args = self.ban_args("203.0.113.45", execute=True)
+        args = self.ban_args("203.0.113.45")
         args[args.index("--reason") + 1] = "password=Hunter2 token=abc123"
         args[args.index("--evidence") + 1] = "admin@example.com authorization: Bearer abcdefghijkl"
-        result = self.f2b(*args)
+        result = self.f2b(*self.approval_args(args))
         self.assertEqual(result.returncode, 0, result.stderr)
         rendered = self.audit_path.read_text(encoding="utf-8") + result.stdout
         for secret in ("Hunter2", "abc123", "admin@example.com", "abcdefghijkl"):
@@ -411,7 +503,7 @@ class F2bGuardTest(unittest.TestCase):
 
     def test_unban_foreign_ban_is_refused(self) -> None:
         self.set_state(sshd=["198.51.100.99"], **{"nginx-http-auth": []})
-        result = self.f2b(*self.unban_args("198.51.100.99", execute=True))
+        result = self.f2b(*self.unban_args("198.51.100.99", execute=True, approved=None))
         self.assertEqual(result.returncode, 2)
         self.assertIn("there is no active ban created by this tool", result.stderr)
         self.assertEqual(self.mutations(), [])
@@ -433,7 +525,7 @@ class F2bGuardTest(unittest.TestCase):
         self.assertEqual(last["result"], "ok")
         self.assertEqual(last["ban_correlation_id"], "gaara-ban-1")
 
-        again = self.f2b(*self.unban_args("203.0.113.45", execute=True))
+        again = self.f2b(*self.unban_args("203.0.113.45", execute=True, approved=None))
         self.assertEqual(again.returncode, 2)
 
     def test_unban_when_not_banned_closes_the_audit_entry(self) -> None:
@@ -516,7 +608,63 @@ class F2bGuardTest(unittest.TestCase):
         self.assertEqual(self.ban("203.0.113.45", severity="medium").returncode, 0)
         result = self.f2b(*self.sweep_args(execute=True, approved=None, now="2026-10-25T01:00:00Z"))
         self.assertEqual(result.returncode, 2)
+        self.assertIn("scripts/approve.py", result.stderr)
+        self.assertIn("allow_unattended_sweep", result.stderr)
         self.assertEqual(self.state()["sshd"], ["203.0.113.45"])
+
+    def test_dry_run_sweep_says_approval_is_required(self) -> None:
+        self.assertEqual(self.ban("203.0.113.45", severity="medium").returncode, 0)
+        report = json.loads(self.f2b(*self.sweep_args(now="2026-10-25T01:00:00Z"), fmt="json").stdout)
+        self.assertTrue(report["approval"]["required"])
+        self.assertIsNone(report["approval_mode"])
+        self.assertIsNone(report["approved_by"])
+
+    def test_unattended_sweep_removes_only_expired_tool_bans(self) -> None:
+        self.set_state(sshd=["198.51.100.99"], **{"nginx-http-auth": []})
+        self.assertEqual(self.ban("203.0.113.45", severity="medium", correlation="exp-1").returncode, 0)
+        self.assertEqual(self.ban("203.0.113.46", severity="high", now="2026-10-24T23:30:00Z", correlation="keep-1").returncode, 0)
+        self.write_config(allow_unattended_sweep=True)
+
+        result = self.f2b(*self.sweep_args(execute=True, approved=None, now="2026-10-25T01:00:00Z"), fmt="json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["approval_mode"], "unattended")
+        self.assertFalse(report["approval"]["required"])
+        self.assertEqual(self.state()["sshd"], ["198.51.100.99", "203.0.113.46"])
+        last = self.audit()[-1]
+        self.assertEqual(last["approved_by"], "unattended-sweep")
+        self.assertEqual(last["approval_mode"], "unattended")
+        self.assertIsNone(last["approval_nonce"])
+
+    def test_unattended_sweep_rejects_a_human_name(self) -> None:
+        self.assertEqual(self.ban("203.0.113.45", severity="medium").returncode, 0)
+        self.write_config(allow_unattended_sweep=True)
+        args = [*self.sweep_args(execute=True, approved=None, now="2026-10-25T01:00:00Z"),
+                "--approved-by", "matheus"]
+        result = self.f2b(*args)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("authorized", result.stderr)
+        self.assertEqual(self.state()["sshd"], ["203.0.113.45"])
+        self.assertEqual(self.audit()[-1]["approved_by"], "tester")
+
+    def test_unattended_sweep_does_not_authorize_a_ban(self) -> None:
+        self.write_config(allow_unattended_sweep=True)
+        result = self.f2b(*self.ban_args("203.0.113.45", execute=True, approved=None))
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("scripts/approve.py", result.stderr)
+        self.assertEqual(self.state()["sshd"], [])
+
+    def test_unattended_sweep_prefers_a_nonce_when_given(self) -> None:
+        self.assertEqual(self.ban("203.0.113.45", severity="medium").returncode, 0)
+        self.write_config(allow_unattended_sweep=True)
+        result = self.f2b(*self.sweep_args(execute=True, now="2026-10-25T01:00:00Z"), fmt="json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["approval_mode"], "nonce")
+        self.assertEqual(self.audit()[-1]["approval_mode"], "nonce")
+
+    def test_allow_unattended_sweep_must_be_boolean(self) -> None:
+        self.write_config(allow_unattended_sweep="yes")
+        self.assertEqual(self.f2b(*self.sweep_args()).returncode, 2)
 
     # ------------------------------------------------------------ config
 

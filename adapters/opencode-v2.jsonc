@@ -1,0 +1,18 @@
+// OpenCode V2 permissions (the `permissions` array, `shell`/`resource`/`effect`).
+// Merge into opencode.jsonc. Last matching rule wins.
+//
+// The first rule is the important one: nothing runs without a human decision.
+// The two narrow rules after it make the intent explicit for this skill's
+// guard, and survive someone adding a broader `allow` later in the file.
+// Never answer "allow always" for the guard commands.
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permissions": [
+    { "action": "shell", "resource": "*", "effect": "ask" },
+    { "action": "shell", "resource": "git status *", "effect": "allow" },
+    { "action": "shell", "resource": "git diff *", "effect": "allow" },
+    { "action": "shell", "resource": "git log *", "effect": "allow" },
+    { "action": "shell", "resource": "*f2b_guard.py*", "effect": "ask" },
+    { "action": "shell", "resource": "*--execute*", "effect": "ask" }
+  ]
+}

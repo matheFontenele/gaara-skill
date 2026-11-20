@@ -2,6 +2,28 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.7.0] — 2026-11-20
+
+### Added
+
+- **`scripts/doctor.py`: what this workstation can actually do, before an audit runs.** Two surprises cost a buyer a session: a tool they assumed was installed, discovered halfway through an assessment as `not_evaluated`, and a harness that auto-approves everything, which makes every approval rule in this skill decorative. The doctor reports the Python version, state-directory writability, the licence signature when given, the version of each tool it finds, which log paths are readable, and — per detected harness — whether that harness forces a human decision before `scripts/f2b_guard.py` runs. The harness answer is three-valued and conservative: `configured` only when a visible rule or a documented default makes the guard ask; `not_configured` when a rule, or OpenCode's documented base policy, lets it run unasked; `unknown` when the file is missing, unparsable, a hook was not inspected, or the mechanism is undocumented (Hermes). `unknown` never counts as approval. The verdict is `ready` (exit 0) or `attention` (exit 1, with the failing check named), and no configuration value is ever printed.
+- **`adapters/`: the smallest configuration that makes the prompt real, per harness.** `opencode-v2.jsonc` and `opencode-v1.jsonc` (the two schemas are not the same file), `claude-code-settings.json` with a `PreToolUse` hook that returns `permissionDecision: "ask"` for this guard, and `codex-config.toml`. `adapters/README.md` states what each one does not buy you: "allow always" converts an `ask` rule into a durable `allow`, Codex approves globally rather than per command, a hook is a decision rule and not authentication, and the skill cannot prove that a human approved — only the harness can.
+- **An approval is now a single-use nonce, not a name.** `--approved-by` was a string the caller typed, so an agent could satisfy the approval requirement by writing a plausible name into its own command line. `scripts/approval.py` mints a nonce only when stdin is a TTY: a human runs `python3 scripts/approve.py /tmp/action.json` in their own terminal, sees the action and digest, types `yes`, and receives a nonce valid for ten minutes and for one execution. The dry-run accepts `--request-out` and writes the request with mode `0600`; the digest covers every parameter that changes the action (for `sweep`, the exact due list), so a changed IP, TTL or due list is refused rather than silently reused. The nonce is burned by an exclusive `.used` marker; the request file is re-hashed at approval time, so editing it after the dry-run is detected. `--approved-by` still exists, but only to confirm the approver already recorded in the nonce, so the audit log cannot claim a person who did not approve.
+
+### Changed
+
+- `f2b_guard.py --execute` refuses to run without `--approval`, and says how to obtain one. The refusal names both paths, so a scheduled sweep is not left guessing.
+- A scheduled sweep can still run unattended, but only when the operator sets `"allow_unattended_sweep": true` in the config. It then records `approved_by: "unattended-sweep"` and `approval_mode: "unattended"`, refuses `--approved-by` (a human name there would be a fiction), and still removes nothing but bans this tool created whose TTL has already expired. The flag authorizes nothing else; a supplied nonce always takes precedence and is recorded as `approval_mode: "nonce"`.
+- `SKILL.md` states the three-step execution path and the split of responsibility: approval is enforced **by the harness, not by this skill**.
+- The paid archive now ships `adapters/`; `docs/technical-guide.md` documents the doctor and the approval flow, and the Fail2ban examples use the request → approve → execute sequence.
+
+### Behaviour worth knowing
+
+- **The nonce does not authenticate the approver.** It proves that somebody at a terminal read a digest and typed `yes`. If the harness auto-approves commands, an agent can drive `approve.py` under a pseudo-terminal and the nonce becomes a formality — which is why `doctor.py` reports that state instead of assuming it away.
+- **`--approved-by` alone authorizes nothing**, and a test now pins that.
+- **A sweep approved against a due list of three bans cannot remove a fourth.** The digest binds the list, so a ban that expires between approval and execution forces a new approval.
+- **`unknown` is a result.** A harness the doctor cannot inspect is reported as `unknown`, which is counted as attention, never as approval.
+
 ## [3.6.1] — 2026-11-20
 
 ### Added

@@ -49,7 +49,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # Shipped as-is. `docs/` and `tests/` are deliberately absent.
 INCLUDE = ("SKILL.md", "LICENSE", "README.md", "CHANGELOG.md",
-           "references", "scripts", "assets")
+           "references", "scripts", "assets", "adapters")
 
 SILENT_DIRS = {".git", "tests", "docs", "dist", "__pycache__", ".pytest_cache",
                ".venv", "venv", ".mypy_cache"}

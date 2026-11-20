@@ -212,7 +212,7 @@ For **Cursor/Cline**, use a rule file (`.cursor/rules/gaara.mdc` or `.clinerules
 
 For **chat/API without filesystem**, attach `SKILL.md` and the route reference; deliver commands for human execution instead of simulating tool output.
 
-These adapters are manual in this version. `AGENTS.md`, `manifest.json`, `references/agent-contract.md`, `adapters/` and `scripts/install.py` are on the portability roadmap but are not in the repository yet.
+These harness instructions are manual in this version. `AGENTS.md`, `manifest.json`, `references/agent-contract.md` and `scripts/install.py` are on the portability roadmap but are not in the repository yet. The `adapters/` directory exists, but it holds *permission* adapters (§3.9) — not per-harness entry instructions.
 
 ### 3.8 Copy and minimal runtime
 
@@ -222,21 +222,37 @@ For a static install, copy only what is needed to run:
 cd "$GAARA_REPO"
 DEST="$HOME/.hermes/skills/security/gaara"
 mkdir -p "$DEST"
-cp -a SKILL.md references scripts assets "$DEST/"
+cp -a SKILL.md references scripts assets adapters "$DEST/"
 ```
 
 Do not copy `tests/`, `docs/` or acceptance records into an agent runtime. That reduces context, prevents the agent from reading historical planning and stops scanners from flagging the fake "secrets" in fixtures.
 
-### 3.9 Permissions
+### 3.9 Environment check
+
+Run the doctor before the first audit, and again after changing any harness configuration:
+
+```bash
+python3 "$GAARA_HOME/scripts/doctor.py"                 # human-readable
+python3 "$GAARA_HOME/scripts/doctor.py" --format json   # machine-readable
+python3 "$GAARA_HOME/scripts/doctor.py" --license buyer.json
+```
+
+It reports the Python version, whether the state directory is writable (approval records live there), the licence signature when `--license` is given, the version of each tool it finds, which log paths are readable, and — for each harness it detects — whether that harness forces a human decision before `f2b_guard.py` runs.
+
+The harness answer is deliberately conservative. `configured` means a visible rule, or a documented default, makes the guard ask; `not_configured` means a rule (or OpenCode's documented base policy, which allows shell commands when no rule matches) lets it run unasked; `unknown` means the file is missing, could not be parsed, a hook was not inspected, or the harness has no documented per-command policy. `unknown` never counts as approval. The verdict is `ready` (exit 0) or `attention` (exit 1, with the failing check named). The doctor prints no configuration values, only booleans, key names and paths.
+
+`adapters/` holds the minimal configuration per harness: `opencode-v2.jsonc`, `opencode-v1.jsonc`, `claude-code-settings.json` plus `claude-pretooluse-ask.py`, and `codex-config.toml`. `adapters/README.md` explains installation and the limits that remain — "allow always" turns an `ask` rule into a durable `allow`, Codex approves globally rather than per command, and a hook is a decision rule, not authentication.
+
+### 3.10 Permissions
 
 ```bash
 cd "$GAARA_REPO"
 chmod +x scripts/*.py scripts/*.sh
 ```
 
-The analysis scripts are read-only. `f2b_guard.py` changes Fail2ban only when it receives `--execute` and `--approved-by` in the same call.
+The analysis scripts are read-only. `f2b_guard.py` changes Fail2ban only when it receives `--execute` with a single-use nonce minted by `scripts/approve.py` in an interactive terminal; `--approved-by` alone authorizes nothing. `doctor.py` is read-only.
 
-### 3.10 Evidence before delivery
+### 3.11 Evidence before delivery
 
 A report is a claim about someone's system, so it is checked before it circulates:
 
@@ -246,23 +262,23 @@ python3 "$GAARA_HOME/scripts/validate_report.py" report.json
 
 Every finding declares `origin`: `script` when a scanner produced it, `agent-confirmed` (schema 1.3) when the agent read the cited `file:line` and quoted it, `inferred` when the agent reasoned about it. Observed findings (`script` + `agent-confirmed`) enter the severity counts; an `inferred` finding never does and never carries an action that changes the system. The validator also refuses an `agent-confirmed` finding without a line locator and an excerpt, and with `--root` it re-reads each quoted line; it refuses a CVE cited in the prose that does not appear in the evidence, evidence without a `locator`, an advisory without a URL and a retrieval date, and counts that do not match the findings. `save_log_report.py --report report.json` runs the same check before writing.
 
-### 3.11 License verification
+### 3.12 License verification
 
 A purchased license is a signed JSON file; nothing about it needs a server.
 
 ```bash
 python3 "$GAARA_HOME/scripts/license_check.py" buyer.json
-python3 "$GAARA_HOME/scripts/license_check.py" buyer.json --package gaara-3.6.1.tar.gz
+python3 "$GAARA_HOME/scripts/license_check.py" buyer.json --package gaara-3.7.0.tar.gz
 ```
 
 The signature is Ed25519 over the canonical form of `payload` (`json.dumps`, sorted keys, no whitespace, UTF-8), verified by `scripts/ed25519.py`, which implements RFC 8032 with the standard library and imports no network module. Exit codes are `0` valid, `1` invalid, `2` usage. When the signature fails, every field is printed as a claim rather than as fact, and an update window that has ended is a warning, not a failure: the license still covers the version the buyer received. Issuing is seller-side (`scripts/license_sign.py keygen` and `issue`) and `keygen` refuses to write the private key inside the repository.
 
-### 3.12 Packaging
+### 3.13 Packaging
 
 The archive a buyer receives is produced by a script, because a digest that cannot be reproduced is not evidence:
 
 ```bash
-python3 scripts/package_build.py            # dist/gaara-3.6.1.tar.gz
+python3 scripts/package_build.py            # dist/gaara-3.7.0.tar.gz
 python3 scripts/package_build.py --output dist --allow-dirty --skip-key-check
 ```
 
@@ -399,14 +415,20 @@ python3 "$GAARA_HOME/scripts/f2b_guard.py" ban --ip 203.0.113.45 --jail sshd \
   --reason "312 SSH failures in 31 min" --evidence "auth.log:1234-1560"
 ```
 
-Execute only after review:
+Execute only after review. The dry-run writes the request; the human approves it in their own terminal; the execution consumes the nonce:
 
 ```bash
-python3 "$GAARA_HOME/scripts/f2b_guard.py" ban ... --execute --approved-by your-name
-python3 "$GAARA_HOME/scripts/f2b_guard.py" unban --ip 203.0.113.45 --jail sshd \
-  --reason "false positive" --execute --approved-by your-name
-python3 "$GAARA_HOME/scripts/f2b_guard.py" sweep
+python3 "$GAARA_HOME/scripts/f2b_guard.py" --request-out /tmp/ban.json ban ... 
+python3 "$GAARA_HOME/scripts/approve.py" /tmp/ban.json      # human types yes
+python3 "$GAARA_HOME/scripts/f2b_guard.py" ban ... --execute --approval <nonce>
+
+python3 "$GAARA_HOME/scripts/f2b_guard.py" --request-out /tmp/unban.json unban \
+  --ip 203.0.113.45 --jail sshd --reason "false positive"
+python3 "$GAARA_HOME/scripts/approve.py" /tmp/unban.json
+python3 "$GAARA_HOME/scripts/f2b_guard.py" unban ... --execute --approval <nonce>
 ```
+
+`sweep` also works as a plain dry-run. A scheduled `sweep --execute` cannot mint a nonce, so it needs `"allow_unattended_sweep": true` in `assets/config.json`; it then records `approved_by: "unattended-sweep"` and removes nothing but expired bans this tool created. A nonce, when supplied, always takes precedence.
 
 ### 4.3 Configure Fail2ban
 
@@ -424,7 +446,8 @@ If you installed a copy, the config lives in the copy directory. Edit `assets/co
 - `allowlist`: ranges that can never be banned;
 - `protected_ips`: management/console IPs;
 - `audit_path`: path to the audit JSONL;
-- `ttl`: default TTLs and the global ceiling.
+- `ttl`: default TTLs and the global ceiling;
+- `allow_unattended_sweep`: leave `false` unless a timer/cron must remove expired bans without a human.
 
 The default path is `assets/config.json`; use `--config` or `GAARA_F2B_CONFIG` for another file. The script fails closed if the file is missing, invalid or unreadable.
 
@@ -468,7 +491,7 @@ The skill must declare what it could not do. "Not executed" is a valid result; s
 - `data_exposure.py` reads migrations and source only, never queries the database and only runs when Supabase is detected; on any other stack it performs no database check and says so first. Tables in schemas PostgREST does not expose are counted but never reported as missing RLS.
 - `advisory_check.py` never uses the network, never reads logs, never executes a command taken from a playbook and never tests reachability from the internet. It runs a fixed collector list (`nginx -v`, `-V`, `-T`, a package query, `pgrep`, `lsmod`) and answers from the playbooks shipped with the release. An expired playbook, an unrecorded distribution backport state or a missing fact yields `unknown`; a host with any `unknown` row is reported as `attention`, not `stable`.
 - Secrets are redacted by default in `php_audit.py`, `log_triage.py`, `secrets_scan.py` and reports. Redaction is an extra protection, not a guarantee.
-- Changes require explicit approval in the same session, minimal scope, audit and rollback. The only write path is `f2b_guard.py`.
+- Changes require explicit approval in the same session, minimal scope, audit and rollback, and that approval is a single-use nonce, not a flag. The only write path is `f2b_guard.py`.
 - Gaara never installs tools, edits `sshd_config`, flushes jails, disables firewalls, deletes logs or runs destructive commands.
 - `harden_check.py` marks controls it cannot inspect as `unknown`, not as compliant. A score is computed only with sufficient coverage.
 
@@ -489,7 +512,7 @@ docker build -f tests/sandbox/Dockerfile -t gaara-sandbox .
 docker run --rm --network none gaara-sandbox
 ```
 
-The suite has **474 tests** covering log triage/redaction, incident response, PHP auditing, dependencies, committed secrets, application surface, database exposure, a two-project Next.js corpus, offline license verification (including the RFC 8032 vectors), developer-audience rendering, Fail2ban, hardening, assessment reports, report validation and saved reports. The sandbox uses `python:3.12-slim`, with no real Fail2ban and no access to the host.
+The suite has **525 tests** covering log triage/redaction, incident response, PHP auditing, dependencies, committed secrets, application surface, database exposure, a two-project Next.js corpus, offline license verification (including the RFC 8032 vectors), developer-audience rendering, Fail2ban, the approval nonce, the environment doctor and its harness rules, hardening, assessment reports, report validation and saved reports. The sandbox uses `python:3.12-slim`, with no real Fail2ban and no access to the host.
 
 Hermes smoke test, after installation:
 
@@ -526,6 +549,7 @@ references/                  knowledge loaded on demand
 scripts/                     standard-library tools
 dist/                        built archives and their .sha256 (git-ignored)
 assets/                      example config and baseline
+adapters/                    harness permission adapters (OpenCode, Claude Code, Codex)
 tests/                       deterministic suite and fixtures
 LICENSE                      commercial license
 .gitignore                   protection for config, secrets and caches
@@ -539,7 +563,6 @@ Planned portability layer:
 AGENTS.md                    universal entry for harnesses that read AGENTS.md
 manifest.json                metadata and capabilities
 references/agent-contract.md tool contract and degradation
-adapters/                    per-harness instructions
 scripts/install.py           install/symlink per target
 scripts/check_portability.py automated checks
 tests/test_portability.py    frontmatter, links, stdlib and install tests

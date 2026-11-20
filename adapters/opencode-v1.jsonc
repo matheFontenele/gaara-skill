@@ -1,0 +1,19 @@
+// OpenCode V1 permissions (the `permission` object, `bash` pattern map).
+// Merge into opencode.jsonc. Last matching pattern wins.
+//
+// V2 renamed these keys to `permissions` with `{action, resource, effect}`
+// objects; use opencode-v2.jsonc on current releases and this file only when
+// the installed version still reads `permission`. Never answer "allow always"
+// for the guard commands: a saved approval becomes an `allow` rule.
+{
+  "permission": {
+    "bash": {
+      "*": "ask",
+      "git status *": "allow",
+      "git diff *": "allow",
+      "git log *": "allow",
+      "*f2b_guard.py*": "ask",
+      "*--execute*": "ask"
+    }
+  }
+}

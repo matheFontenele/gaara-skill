@@ -18,7 +18,7 @@ scripts: [f2b_guard]
 3. **One change at a time.** Two simultaneous changes make it impossible to know what caused what.
 4. **Evidence before action.** Preserve the log before touching anything.
 5. **Fail-closed.** When in doubt about the allowlist or validation, **do not act**.
-6. **Human approval is mandatory** to expand a block, not a formality. Automatic removal of an already approved TTL (`sweep`) is the only exception — and it only reduces blocking.
+6. **Human approval is mandatory** to expand a block, not a formality, and it is proven by a single-use nonce — never by a name typed into a flag. The only exception is `sweep`, which removes bans whose TTL has already expired and which the operator has explicitly allowed to run unattended (see §5.3); it can only reduce blocking.
 7. **Remediation is opt-in and item by item.** After an assessment, Gaara may offer help with an action that is explicitly allowed and for which the tool is available. The offer or acceptance to "help" does not replace approval of the exact command.
 
 ### 1.1 Offer after an assessment
@@ -92,20 +92,53 @@ Before executing, present **exactly** this:
 
 ```
 PROPOSED ACTION
-  Command:  python3 scripts/f2b_guard.py ban --ip 203.0.113.45 --jail sshd \
-            --severity high --confidence high --reason "..." --evidence "..." \
-            --execute --approved-by <name>
-  Effect:   blocks the IP in the sshd jail for 24h
-  Target:   203.0.113.45 — outside the allowlist, not your session
-  Evidence: 312 SSH failures between 02:10 and 02:41 (auth.log)
+  Dry-run:   python3 scripts/f2b_guard.py --request-out /tmp/ban.json ban \
+             --ip 203.0.113.45 --jail sshd --severity high --confidence high \
+             --reason "..." --evidence "..."
+  Effect:    blocks the IP in the sshd jail for 24h
+  Target:    203.0.113.45 — outside the allowlist, not your session
+  Evidence:  312 SSH failures between 02:10 and 02:41 (auth.log)
   Confidence: high
-  Risk:     if it is a shared IP (NAT/proxy), other users lose access
-  Rollback: python3 scripts/f2b_guard.py unban --ip 203.0.113.45 --jail sshd \
-            --reason "..." --execute --approved-by <name>
-  Audit:    /var/log/gaara/audit.jsonl
+  Risk:      if it is a shared IP (NAT/proxy), other users lose access
+  Approval:  the human runs `python3 scripts/approve.py /tmp/ban.json`
+             in their own terminal and types `yes`
+  Execution: the same ban command plus `--execute --approval <nonce>`
+  Rollback:  the unban command, following the same three steps
+  Audit:     /var/log/gaara/audit.jsonl
 ```
 
-The `f2b_guard.py` dry-run prints this block with the exact command and TTL. Execute only after an unambiguous "yes". Silence is not approval. "Whatever" is not approval.
+The `f2b_guard.py` dry-run prints the digest and writes the request file; this block is a summary of it. Execute only after the same human has approved that digest. Silence is not approval. "Whatever" is not approval. "Yes, go ahead" given before the dry-run is not approval of the parameters.
+
+### 4.1 Three steps, and why each one exists
+
+1. **Dry-run with `--request-out`.** Prints the exact command, TTL, digest and rollback, and writes `/tmp/ban.json` (mode `0600`) containing the action and its parameters. The request carries `reason` and `evidence` verbatim, so treat it as sensitive and delete it once the nonce has been issued.
+2. **The human approves, in their own terminal.**
+   ```bash
+   python3 scripts/approve.py /tmp/ban.json
+   ```
+   It shows the action and digest, asks for `yes`, and returns a nonce valid for ten minutes and for one execution. `approve.py` **refuses when stdin is not a TTY**, so an agent cannot mint a nonce on the human's behalf — not even by calling the script itself.
+3. **Execution.** The guard is called again with `--execute --approval <nonce>` and the same parameters. The nonce is burned on use.
+
+`--approved-by` alone authorizes nothing. When present, it only has to match the approver recorded in the nonce, so the audit log cannot claim a person who did not approve.
+
+### 4.2 What the nonce does and does not prove
+
+- The digest covers every parameter that changes the action — IP, jail, severity, TTL, reason, evidence, and, for `sweep`, the exact list of bans due. Change one and the approval is refused rather than silently reused.
+- The request file is re-hashed at approval time: editing it after the dry-run is detected.
+- The nonce is single-use (an exclusive `.used` marker), expires in ten minutes and lives under the state directory (`$GAARA_STATE_HOME`, else `XDG_STATE_HOME/gaara`), mode `0700`.
+- It proves that **a human at a terminal approved these exact parameters**. It does not prove that the harness asked, that the human read the output, or that the host is the one they think it is.
+
+### 4.3 The harness is the real gate
+
+Approval is enforced **by the harness, not by this skill**. If the harness auto-approves commands, an agent can run `approve.py` under a pseudo-terminal and the nonce becomes a formality.
+
+Before the first execution, run:
+
+```bash
+python3 scripts/doctor.py
+```
+
+It reports each detected harness as `configured`, `not_configured` or `unknown`. If this environment is `not_configured` or `unknown`, say so plainly and treat the execution as not guaranteed to have been approved. `adapters/` contains the minimal configuration per harness that forces the prompt; `unknown` never counts as approval.
 
 ---
 
@@ -157,6 +190,7 @@ The default path is `assets/config.json`; `--config` or `GAARA_F2B_CONFIG` overr
 | `protected_ips` / `operator_ips` | IPs/CIDRs that can never be banned |
 | `ttl` | `medium`, `high` and the global ceiling `max` (maximum 72 h) |
 | `max_sweep` | how many expired bans to remove per run (1–100) |
+| `allow_unattended_sweep` | `false` by default. When `true`, `sweep --execute` may run without a nonce — see below |
 | `audit_path` | absolute; JSONL file created with mode `0600` |
 
 **Commands**
@@ -166,21 +200,30 @@ The default path is `assets/config.json`; `--config` or `GAARA_F2B_CONFIG` overr
 python3 scripts/f2b_guard.py check --jail sshd
 python3 scripts/f2b_guard.py check --jail sshd --ip 203.0.113.45
 
-# dry-run is the default: shows the command, TTL, rollback and audit
-python3 scripts/f2b_guard.py ban --ip 203.0.113.45 --jail sshd \
-  --severity high --confidence high \
+# 1. dry-run (the default): shows the command, TTL, digest and rollback,
+#    and writes the approval request
+python3 scripts/f2b_guard.py --request-out /tmp/ban.json ban \
+  --ip 203.0.113.45 --jail sshd --severity high --confidence high \
   --reason "312 SSH failures in 31 min" --evidence "auth.log:1234-1560"
 
-# executes only with explicit approval in the same session
-python3 scripts/f2b_guard.py ban ... --execute --approved-by your-name
+# 2. the human, in their own terminal, types `yes` and receives the nonce
+python3 scripts/approve.py /tmp/ban.json
 
-# removes only a ban created by this tool
-python3 scripts/f2b_guard.py unban --ip 203.0.113.45 --jail sshd \
-  --reason "false positive" --execute --approved-by your-name
+# 3. execute exactly those parameters, once
+python3 scripts/f2b_guard.py ban ... --execute --approval <nonce>
 
-# removes expired bans; dry-run lists what it would do
+# removes only a ban created by this tool (same three steps)
+python3 scripts/f2b_guard.py --request-out /tmp/unban.json unban \
+  --ip 203.0.113.45 --jail sshd --reason "false positive"
+python3 scripts/approve.py /tmp/unban.json
+python3 scripts/f2b_guard.py unban ... --execute --approval <nonce>
+
+# removes expired bans; the dry-run lists exactly what it would remove
 python3 scripts/f2b_guard.py sweep
-python3 scripts/f2b_guard.py sweep --execute --approved-by your-name
+python3 scripts/f2b_guard.py sweep --execute --approval <nonce>
+
+# scheduled sweep, only when the operator set allow_unattended_sweep
+python3 scripts/f2b_guard.py sweep --execute
 ```
 
 Global flags (`--config`, `--format json|md`, `--now`) come **before** the subcommand.
@@ -204,7 +247,9 @@ Each action writes two JSONL records with the same `correlation_id`: `intent` be
 
 Fail2ban has no portable per-IP TTL. Expiry lives in `expires_at` in the audit log and is enforced by `sweep`. Therefore:
 
-- run `sweep` periodically (timer/cron) with an automation identity, for example `--approved-by gaara-sweep`;
+- run `sweep` periodically (timer/cron). A scheduled run cannot mint a nonce, so it requires an explicit operator decision: `"allow_unattended_sweep": true` in the config. Without it, `sweep --execute` is refused and expired bans stay banned;
+- with the flag on, `sweep --execute` records `approved_by: "unattended-sweep"` and `approval_mode: "unattended"`, and `--approved-by` is refused (a human name there would be a fiction). A nonce, when supplied, always wins and is recorded as `approval_mode: "nonce"`;
+- the flag authorizes nothing but `sweep`. It does not authorize `ban` or `unban`, and it cannot outlive the config review;
 - `sweep` removes only bans **created by the tool** that have already expired;
 - if the process that approved the ban does not run the sweep, the IP remains banned — monitor expired bans;
 - Fail2ban does not record the origin of the ban. If the same IP/jail is re-banned **manually** before expiry, `sweep` cannot tell the difference and may remove that manual ban when applying the original TTL. Do not manually re-ban an IP managed by the tool; use the tool or handle the case explicitly.
@@ -246,7 +291,7 @@ Two lines per decision, same `correlation_id` (broken here for readability; in t
 
 | Action | Rollback |
 |---|---|
-| Ban | `python3 scripts/f2b_guard.py unban --ip <ip> --jail <jail> --reason "rollback" --execute --approved-by <name>` |
+| Ban | `python3 scripts/f2b_guard.py unban --ip <ip> --jail <jail> --reason "rollback"` dry-run → `approve.py` → `--execute --approval <nonce>` |
 | Evidence copy | Remove the copy after closure (never the original) |
 | Config change | Revert from the backup made **before** |
 | Report | Correct and reissue; do not delete history |

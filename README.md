@@ -4,7 +4,7 @@
 
 Most security tools hand you a wall of CVEs and a risk score. Gaara explains **what the problem is, how it could happen, what the impact is, and what to do first** — while keeping a strict read-only default and an explicit approval gate for any change.
 
-> **Version 3.6.1 — English edition.** Commercial license. Works with Claude Code, Codex, Cursor, OpenCode, Gemini CLI and any agent that supports `SKILL.md`.
+> **Version 3.7.0 — English edition.** Commercial license. Works with Claude Code, Codex, Cursor, OpenCode, Gemini CLI and any agent that supports `SKILL.md`.
 
 ---
 
@@ -28,7 +28,8 @@ Most security tools hand you a wall of CVEs and a risk score. Gaara explains **w
 | "Does my project have vulnerable dependencies?" | Builds a dependency inventory, correlates CVEs via OSV/NVD, checks CISA KEV and EPSS, maps to OWASP Top 10:2025, and exports SBOM (CycloneDX/SPDX) and SARIF. |
 | "Is my old PHP still safe?" | Audits legacy code statically and explains the risk of end-of-life runtimes with no patch — containment and migration instead of fictional fixes. |
 | "How do I explain this to leadership?" | Produces a short executive summary with priorities, effort, ownership and one next safe step. |
-| "Can I block this IP?" | Uses a guarded Fail2ban workflow: dry-run first, allowlist, TTL, anti-lockout checks, audit log and rollback. |
+| "Can I block this IP?" | Uses a guarded Fail2ban workflow: dry-run first, allowlist, TTL, anti-lockout checks, audit log and rollback — and a change happens only after a human approves that exact action in their own terminal. |
+| "Is my agent set up safely?" | `doctor.py` checks the workstation: Python, tools, readable logs, licence — and whether each AI harness actually asks for approval before the guard runs. |
 
 Also included: emergency CVE triage, MITRE ATT&CK mapping, behavioral detection, guided assessments, incident-response runbooks and a versioned JSON finding schema.
 
@@ -47,25 +48,25 @@ On the Gaara listing, choose **Install skill → Auto-sync** for Claude Code, Cl
 **Direct download** gives you the whole skill as a `.tar.gz` whose name carries the version you bought. The download includes a `.sha256` beside it; check it first, then extract so that `SKILL.md` sits at the top of a folder named `gaara` inside your agent's skills directory:
 
 ```bash
-sha256sum -c gaara-3.6.1.tar.gz.sha256
+sha256sum -c gaara-3.7.0.tar.gz.sha256
 ```
 
 ```bash
 # Claude Code
 mkdir -p ~/.claude/skills/gaara
-tar -xzf gaara-3.6.1.tar.gz -C ~/.claude/skills/gaara --strip-components=1
+tar -xzf gaara-3.7.0.tar.gz -C ~/.claude/skills/gaara --strip-components=1
 
 # Codex
 mkdir -p ~/.codex/skills/gaara
-tar -xzf gaara-3.6.1.tar.gz -C ~/.codex/skills/gaara --strip-components=1
+tar -xzf gaara-3.7.0.tar.gz -C ~/.codex/skills/gaara --strip-components=1
 
 # Cursor
 mkdir -p ~/.cursor/skills/gaara
-tar -xzf gaara-3.6.1.tar.gz -C ~/.cursor/skills/gaara --strip-components=1
+tar -xzf gaara-3.7.0.tar.gz -C ~/.cursor/skills/gaara --strip-components=1
 
 # OpenCode
 mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara"
-tar -xzf gaara-3.6.1.tar.gz -C "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara" --strip-components=1
+tar -xzf gaara-3.7.0.tar.gz -C "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara" --strip-components=1
 ```
 
 `--strip-components=1` assumes the archive wraps everything in one top-level folder, as multi-file skills usually do. If yours extracts `SKILL.md` directly, drop the flag.
@@ -81,6 +82,12 @@ Requirements: Python 3.10+ and standard Linux tools. No root is required for rea
 ---
 
 ## Quick start
+
+Before the first audit, check the environment — it reports which tools and logs are available and whether your agent harness asks before the guarded Fail2ban script can run:
+
+```bash
+python3 scripts/doctor.py
+```
 
 ```text
 Analyze /var/log/auth.log and tell me whether someone is trying to break in.
@@ -126,6 +133,8 @@ Technical details (CVE, CVSS, file:line, sources) come after the explanation, no
 | Network access | Only with explicit `--online` (CVE sources); `advisory_check.py` never uses the network |
 | Secret handling | Passwords, tokens, cookies, JWTs, keys and e-mail addresses are redacted before output |
 | Changes | Require explicit approval in the same session, minimal scope, TTL, audit and rollback |
+| Approval | A single-use nonce minted by a human in their own terminal (`approve.py`); a name typed into a flag authorizes nothing |
+| Harness gate | `doctor.py` reports whether the agent harness asks before the guard runs — approval is enforced by the harness, not by this skill |
 | Fail2ban | The only write path; dry-run by default, allowlist, anti-lockout checks, `0600` JSONL audit |
 | Refused work | Pentesting, exploits, third-party scanning, bypasses, malware reverse engineering, Windows/AD IR |
 
@@ -140,13 +149,14 @@ Gaara does not install tools, edit `sshd_config`, flush jails, disable firewalls
 ```text
 SKILL.md                  intent router, safety rules, output contract
 references/               19 focused modules loaded on demand
-scripts/                  17 analysis, reporting and licensing tools
+scripts/                  20 analysis, reporting, approval and licensing tools
 assets/                   configuration examples and the license public key
+adapters/                 permission adapters for OpenCode, Claude Code and Codex
 docs/                     technical guide and marketplace material
-tests/                    474 tests, including golden outputs
+tests/                    525 tests, including golden outputs
 ```
 
-The paid archive ships `SKILL.md`, `LICENSE`, `README.md`, `CHANGELOG.md`, `references/`, `scripts/` and `assets/`. `docs/`, `tests/` and the local work log are not part of it.
+The paid archive ships `SKILL.md`, `LICENSE`, `README.md`, `CHANGELOG.md`, `references/`, `scripts/`, `assets/` and `adapters/`. `docs/`, `tests/` and the local work log are not part of it.
 
 **Scripts**
 
@@ -163,6 +173,9 @@ The paid archive ships `SKILL.md`, `LICENSE`, `README.md`, `CHANGELOG.md`, `refe
 | `assessment_report.py` | Consolidates saved JSON reports; `--audience developer` puts the gaps first |
 | `validate_report.py` | Refuses a report whose claims have no evidence |
 | `ir_triage.sh` | Read-only incident IoC collection |
+| `approve.py` | What the human runs to approve one exact action; refuses when stdin is not a terminal |
+| `approval.py` | The record behind it: digest, mint, single-use consume |
+| `doctor.py` | Environment check: tools, logs, licence and harness approval posture |
 | `f2b_guard.py` | Guarded Fail2ban check/ban/unban/sweep |
 | `save_log_report.py` | Writes a redacted report after confirmation |
 | `license_check.py` | Verifies a signed license offline; explains what the signature does and does not prove |
@@ -193,7 +206,7 @@ Most analysis works offline. CVE lookups require network access (`--online`); wi
 Read-only analysis, yes. Any change must be tested, explicitly approved and have a rollback path.
 
 **Does it change my server on its own?**
-No. The only write path is the guarded Fail2ban workflow, and it requires an explicit `--execute --approved-by` after a reviewed dry-run.
+No. The only write path is the guarded Fail2ban workflow. It starts with a dry-run, and the human then approves that exact action in their own terminal with `scripts/approve.py`; the resulting single-use nonce is what authorizes `--execute`. A name in a flag is not enough. Run `scripts/doctor.py` to see whether your harness even asks before running the guard.
 
 **Is the security score a certification?**
 No. It is an estimate based on the evaluated controls, with declared coverage.

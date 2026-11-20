@@ -30,5 +30,6 @@
     "max": 259200
   },
   "max_sweep": 10,
+  "allow_unattended_sweep": false,
   "audit_path": "/var/log/gaara/audit.jsonl"
 }

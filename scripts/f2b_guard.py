@@ -7,9 +7,12 @@ protocol in references/safe-operations.md:
 - mandatory, fail-closed allowlist (invalid config = no action);
 - single IP only, validated jail, present in `allowed_jails`;
 - mandatory TTL, with a per-severity cap and a global 72 h cap;
-- dry-run by default; `--execute` requires `--approved-by`;
+- dry-run by default; `--execute` requires a single-use nonce minted in an
+  interactive terminal by `approve.py` (a name typed into a flag proves nothing);
 - append-only audit log in JSONL, mode 0600, with intent and result;
 - unban and sweep only touch bans created by this tool;
+- a scheduled sweep can run unattended, but only when the operator sets
+  `allow_unattended_sweep` in the config; it removes nothing but expired bans;
 - never uses a shell and never uses `sudo`.
 
 Usage:
@@ -17,11 +20,13 @@ Usage:
     ./f2b_guard.py check --jail sshd --ip 203.0.113.45
     ./f2b_guard.py ban --ip 203.0.113.45 --jail sshd --severity high \
         --confidence high --reason "312 SSH failures" --evidence "auth.log:1234"
-    ./f2b_guard.py ban ... --execute --approved-by your-name
-    ./f2b_guard.py unban --ip 203.0.113.45 --jail sshd --reason "false positive" \
-        --execute --approved-by your-name
+    ./f2b_guard.py ban ... --request-out /tmp/ban.json   # dry-run, writes the request
+    ./approve.py /tmp/ban.json                           # human, in a terminal
+    ./f2b_guard.py ban ... --execute --approval <nonce>
+    ./f2b_guard.py unban --ip 203.0.113.45 --jail sshd --reason "false positive"
     ./f2b_guard.py sweep
-    ./f2b_guard.py sweep --execute --approved-by your-name
+    ./f2b_guard.py sweep --execute --approval <nonce>
+    ./f2b_guard.py sweep --execute          # only with allow_unattended_sweep in the config
 
 Exit codes:
     0  success (or a valid dry-run)
@@ -44,6 +49,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Sequence
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import approval  # noqa: E402
 
 TOOL = "f2b_guard"
 TOOL_VERSION = "1.0"
@@ -74,7 +82,9 @@ SEVERITY_MAX = {"medium": 4 * 3600, "high": HARD_MAX_TTL, "critical": HARD_MAX_T
 KNOWN_CONFIG_KEYS = {
     "version", "client", "socket", "timeout", "allowed_jails", "allowlist",
     "protected_ips", "operator_ips", "ttl", "max_sweep", "audit_path",
+    "allow_unattended_sweep",
 }
+UNATTENDED_APPROVER = "unattended-sweep"
 KNOWN_TTL_KEYS = {"medium", "high", "max"}
 STATUS_LABEL = {
     "planned": "planned (nothing was changed)",
@@ -210,6 +220,7 @@ class Config:
     ttl_high: int
     max_ttl: int
     max_sweep: int
+    allow_unattended_sweep: bool
     audit_path: Path
 
     def client_argv(self, args: Sequence[str]) -> list[str]:
@@ -329,6 +340,10 @@ def load_config(path: Path) -> Config:
     if not isinstance(max_sweep, int) or isinstance(max_sweep, bool) or not 1 <= max_sweep <= MAX_SWEEP_HARD:
         raise ConfigError(f"max_sweep must be an integer between 1 and {MAX_SWEEP_HARD}")
 
+    unattended = raw.get("allow_unattended_sweep", False)
+    if not isinstance(unattended, bool):
+        raise ConfigError("allow_unattended_sweep must be true or false")
+
     audit_path = raw["audit_path"]
     if not isinstance(audit_path, str) or not audit_path.strip():
         raise ConfigError("audit_path must be a path")
@@ -350,6 +365,7 @@ def load_config(path: Path) -> Config:
         ttl_high=merged_ttl["high"],
         max_ttl=max_ttl,
         max_sweep=max_sweep,
+        allow_unattended_sweep=unattended,
         audit_path=Path(audit_path),
     )
 
@@ -470,17 +486,58 @@ def validate_prose(value: str, field_name: str, limit: int) -> str:
     return text
 
 
-def require_approval(execute: bool, approved_by: str | None) -> str | None:
-    if not execute:
-        return None
+def validate_approver(approved_by: str | None) -> str:
+    """A name is only ever a label now; `authorize()` holds the actual proof."""
     if approved_by is None or not approved_by.strip():
-        raise PolicyError("--execute requires --approved-by with the name of the approver")
+        raise PolicyError("--approved-by with the name of the approver is required")
     approver = approved_by.strip()
     if len(approver) > MAX_APPROVER:
         raise PolicyError(f"--approved-by exceeds {MAX_APPROVER} characters")
     if any(ord(ch) < 32 or ord(ch) == 127 for ch in approver):
         raise PolicyError("--approved-by contains a control character")
     return approver
+
+
+def authorize(args: argparse.Namespace, action: str, params: dict[str, Any],
+              now: datetime) -> tuple[str | None, str]:
+    """Return (approver, digest); consumes the nonce when executing.
+
+    A dry-run returns the digest so the human can approve it. A non-interactive
+    caller cannot mint a nonce, so `--approved-by` alone no longer authorizes
+    anything: it can only confirm the name already inside the record.
+    """
+    digest = approval.digest(action, params)
+    if not args.execute:
+        return None, digest
+    nonce = (getattr(args, "approval", None) or "").strip()
+    if not nonce:
+        raise PolicyError(
+            "--execute requires --approval <nonce>, minted by a human in an interactive "
+            "terminal: python3 scripts/approve.py <request.json>"
+        )
+    try:
+        record = approval.consume(nonce, digest, directory=args.state_dir, now=now)
+    except approval.ApprovalError as exc:
+        raise PolicyError(str(exc)) from exc
+    approver = str(record.get("by", "")).strip()
+    if args.approved_by and args.approved_by.strip() != approver:
+        raise PolicyError("--approved-by does not match the approver named in the approval record")
+    return validate_approver(approver), digest
+
+
+def approval_block(args: argparse.Namespace, action: str, params: dict[str, Any],
+                   digest: str) -> dict[str, Any]:
+    block: dict[str, Any] = {
+        "required": True,
+        "digest": digest,
+        "state_dir": str(approval.state_dir(args.state_dir)),
+        "how": "python3 scripts/approve.py <request.json>, in an interactive terminal",
+    }
+    if args.request_out:
+        path = Path(args.request_out).expanduser()
+        approval.write_request(path, action, params, digest)
+        block["request_path"] = str(path)
+    return block
 
 
 # ----------------------------------------------------------------- client
@@ -727,6 +784,59 @@ def _command_block(argv: Sequence[str]) -> str:
     return "```bash\n" + shlex.join([str(item) for item in argv]) + "\n```"
 
 
+def _approval_hint(report: dict[str, Any]) -> list[str]:
+    """How to get this exact action approved by a human, not by a flag."""
+    block = report.get("approval") or {}
+    digest = str(block.get("digest", ""))
+    if not digest:
+        return []
+    lines = [
+        "## Approval required",
+        "",
+        "This was a simulation. To execute exactly the action above, a human must",
+        "approve it in their own terminal: `--approved-by` alone authorizes nothing.",
+        "",
+    ]
+    request_path = block.get("request_path")
+    if request_path:
+        lines += [
+            "1. The request was written to:",
+            "",
+            f"   `{request_path}`",
+            "",
+            "2. In an interactive terminal, run:",
+            "",
+            "```bash",
+            f"python3 scripts/approve.py {shlex.quote(str(request_path))}",
+            "```",
+        ]
+    else:
+        lines += [
+            "1. Re-run this simulation with `--request-out /tmp/action.json` to write the request.",
+            "",
+            "2. In an interactive terminal, run:",
+            "",
+            "```bash",
+            "python3 scripts/approve.py /tmp/action.json",
+            "```",
+        ]
+    lines += [
+        "",
+        "3. Repeat the command with the nonce that human received:",
+        "",
+        "```bash",
+        "--execute --approval <nonce>",
+        "```",
+        "",
+        f"Digest: `{digest}`",
+        "",
+        "The nonce authorizes one execution of these parameters within ten minutes.",
+        "If any parameter changes, the approval is refused.",
+        "",
+    ]
+    return lines
+
+
 def render_markdown(report: dict[str, Any]) -> str:
     action = report.get("action")
     mode = report.get("mode", "")
@@ -800,16 +910,20 @@ def render_markdown(report: dict[str, Any]) -> str:
         else:
             lines += ["_(none — nothing was changed)_", ""]
         if mode != "execute":
-            lines += ["> To execute, repeat with `--execute --approved-by <name>`.", ""]
+            lines += _approval_hint(report)
         return "\n".join(lines).rstrip() + "\n"
 
     # sweep
+    mode_name = report.get("approval_mode")
+    approver = str(report.get("approved_by") or "pending")
+    if mode_name:
+        approver = f"{approver} ({mode_name})"
     rows = [
         ("Limit of this run", str(report.get("limit"))),
         ("Expired bans found", str(report.get("due_total"))),
         ("Over the limit", str(report.get("skipped"))),
-        ("Auditoria", f"`{report.get('audit_path')}`"),
-        ("Approval", str(report.get("approved_by") or "pending")),
+        ("Audit log", f"`{report.get('audit_path')}`"),
+        ("Approval", approver),
     ]
     lines += [_table(rows), ""]
     due = report.get("due") or []
@@ -830,7 +944,7 @@ def render_markdown(report: dict[str, Any]) -> str:
             )
         lines.append("")
     if mode != "execute":
-        lines += ["> To execute, repeat with `--execute --approved-by <name>`.", ""]
+        lines += _approval_hint(report)
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -905,7 +1019,9 @@ def cmd_ban(args: argparse.Namespace, config: Config, now: datetime) -> int:
     if policy["allowed"] != "true":
         raise PolicyError(f"ban refused: {policy['reason']}")
 
-    approver = require_approval(args.execute, args.approved_by)
+    params = {"ip": str(ip), "jail": jail, "severity": severity,
+              "confidence": confidence, "ttl": ttl, "reason": reason, "evidence": evidence}
+    approver, digest = authorize(args, "ban", params, now)
     expires_at = now + timedelta(seconds=ttl)
     correlation = validate_correlation(args.correlation_id) or new_correlation_id(now)
     command = config.client_argv(["set", jail, "banip", str(ip)])
@@ -924,6 +1040,8 @@ def cmd_ban(args: argparse.Namespace, config: Config, now: datetime) -> int:
         "evidence": redact(evidence, MAX_EVIDENCE),
         "policy": policy,
         "approved_by": approver,
+        "approval_digest": digest,
+        "approval": approval_block(args, "ban", params, digest),
         "correlation_id": correlation,
         "command": command,
         "rollback": rollback,
@@ -960,6 +1078,8 @@ def cmd_ban(args: argparse.Namespace, config: Config, now: datetime) -> int:
         "reason": redact(reason, MAX_REASON),
         "evidence": redact(evidence, MAX_EVIDENCE),
         "approved_by": approver,
+        "approval_digest": digest,
+        "approval_nonce": args.approval,
         "command": command,
         "rollback": rollback,
     }
@@ -1019,7 +1139,6 @@ def cmd_unban(args: argparse.Namespace, config: Config, now: datetime) -> int:
     ip = validate_ip(args.ip)
     jail = validate_jail_name(args.jail)
     reason = validate_prose(args.reason, "--reason", MAX_REASON)
-    approver = require_approval(args.execute, args.approved_by)
 
     records = read_audit(config.audit_path)
     origin = find_active_ban(records, str(ip), jail)
@@ -1029,6 +1148,8 @@ def cmd_unban(args: argparse.Namespace, config: Config, now: datetime) -> int:
             "manually unbanning an external ban is not allowed"
         )
 
+    params = {"ip": str(ip), "jail": jail, "reason": reason}
+    approver, digest = authorize(args, "unban", params, now)
     correlation = validate_correlation(args.correlation_id) or new_correlation_id(now)
     ban_correlation = str(origin.get("correlation_id", ""))
     command = config.client_argv(["set", jail, "unbanip", str(ip)])
@@ -1042,6 +1163,8 @@ def cmd_unban(args: argparse.Namespace, config: Config, now: datetime) -> int:
         "reason": redact(reason, MAX_REASON),
         "ban_correlation_id": ban_correlation,
         "approved_by": approver,
+        "approval_digest": digest,
+        "approval": approval_block(args, "unban", params, digest),
         "correlation_id": correlation,
         "command": command,
         "rollback": rollback,
@@ -1068,6 +1191,8 @@ def cmd_unban(args: argparse.Namespace, config: Config, now: datetime) -> int:
         "reason": redact(reason, MAX_REASON),
         "evidence": f"audit:{ban_correlation}",
         "approved_by": approver,
+        "approval_digest": digest,
+        "approval_nonce": args.approval,
         "command": command,
         "rollback": rollback,
     }
@@ -1142,7 +1267,6 @@ def cmd_unban(args: argparse.Namespace, config: Config, now: datetime) -> int:
 
 
 def cmd_sweep(args: argparse.Namespace, config: Config, now: datetime) -> int:
-    approver = require_approval(args.execute, args.approved_by)
     limit = args.limit if args.limit is not None else config.max_sweep
     if not 1 <= limit <= MAX_SWEEP_HARD:
         raise PolicyError(f"--limit must be between 1 and {MAX_SWEEP_HARD}")
@@ -1166,10 +1290,55 @@ def cmd_sweep(args: argparse.Namespace, config: Config, now: datetime) -> int:
     due_total = len(due)
     selected = due[:limit]
 
+    # The digest covers the exact due list: a ban that expires between
+    # approval and execution changes the action, so the approval is refused
+    # and the human is asked again rather than having unseen IPs removed.
+    params = {"limit": limit,
+              "due": [[item["ip"], item["jail"], item["expires_at"]] for item in selected]}
+    digest = approval.digest("sweep", params)
+    approver: str | None = None
+    approval_mode: str | None = None
+    if args.execute:
+        nonce = (getattr(args, "approval", None) or "").strip()
+        if nonce:
+            approver, digest = authorize(args, "sweep", params, now)
+            approval_mode = "nonce"
+        elif config.allow_unattended_sweep:
+            # The sweep only removes bans this tool created and whose TTL has
+            # already expired, so it can only reduce blocking. A scheduled run
+            # needs no human, and the audit log records the mode.
+            if args.approved_by and args.approved_by.strip():
+                raise PolicyError(
+                    "--approved-by names a person; the unattended sweep is authorized "
+                    "by configuration, not by a human, so the name would be a fiction"
+                )
+            approver = UNATTENDED_APPROVER
+            approval_mode = "unattended"
+        else:
+            raise PolicyError(
+                "--execute requires --approval <nonce>, minted by a human in an "
+                "interactive terminal: python3 scripts/approve.py <request.json>. "
+                "Set allow_unattended_sweep in the config only if a scheduled sweep may "
+                "remove expired bans unattended."
+            )
+
     report = _base_report("sweep", config, "execute" if args.execute else "dry-run")
+    if approval_mode == "unattended":
+        approval_info: dict[str, Any] = {
+            "required": False,
+            "mode": "unattended",
+            "digest": digest,
+            "how": "allow_unattended_sweep in the config; only bans whose TTL expired",
+        }
+    else:
+        approval_info = {**approval_block(args, "sweep", params, digest),
+                         "mode": approval_mode or "nonce"}
     report.update({
         "status": "planned",
         "approved_by": approver,
+        "approval_digest": digest,
+        "approval": approval_info,
+        "approval_mode": approval_mode,
         "limit": limit,
         "due_total": due_total,
         "skipped": max(0, due_total - len(selected)),
@@ -1209,6 +1378,9 @@ def cmd_sweep(args: argparse.Namespace, config: Config, now: datetime) -> int:
             "reason": "expired TTL (sweep)",
             "evidence": f"audit:{item['correlation_id']}",
             "approved_by": approver,
+            "approval_digest": digest,
+            "approval_nonce": args.approval,
+            "approval_mode": approval_mode,
             "command": command,
             "rollback": rollback,
         }
@@ -1314,14 +1486,20 @@ def build_parser() -> argparse.ArgumentParser:
         prog="f2b_guard.py",
         description="Fail2ban ban/unban/check with allowlist, TTL and auditing.",
         epilog=(
-            "Dry-run is the default. To change the system: --execute --approved-by <name>. "
-            "Exit: 0 success, 1 error, 2 policy refusal."
+            "Dry-run is the default. To change the system: --execute --approval <nonce>, "
+            "where the nonce was minted by a human in an interactive terminal with "
+            "scripts/approve.py. A sweep may run without a nonce only when the config sets "
+            "allow_unattended_sweep. Exit: 0 success, 1 error, 2 policy refusal."
         ),
     )
     parser.add_argument("--config", type=Path, default=default_config_path(),
                         help="JSON config (default: assets/config.json or $GAARA_F2B_CONFIG)")
     parser.add_argument("--format", choices=("md", "json"), default="md")
     parser.add_argument("--now", help="fixes the UTC instant (ISO 8601), for tests")
+    parser.add_argument("--state-dir",
+                        help="approval record directory (default: $GAARA_STATE_HOME or XDG state)")
+    parser.add_argument("--request-out",
+                        help="write the approval request JSON to this path (mode 0600)")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     check = subparsers.add_parser("check", help="jail state and IP policy")
@@ -1337,7 +1515,8 @@ def build_parser() -> argparse.ArgumentParser:
     ban.add_argument("--evidence", required=True)
     ban.add_argument("--ttl", help="TTL: 900, 30m, 4h, 1d; default per severity")
     ban.add_argument("--execute", action="store_true")
-    ban.add_argument("--approved-by")
+    ban.add_argument("--approval", help="nonce from scripts/approve.py (required with --execute)")
+    ban.add_argument("--approved-by", help="must match the approver in the record when given")
     ban.add_argument("--correlation-id")
 
     unban = subparsers.add_parser("unban", help="removes a ban created by this tool")
@@ -1345,13 +1524,19 @@ def build_parser() -> argparse.ArgumentParser:
     unban.add_argument("--jail", required=True)
     unban.add_argument("--reason", required=True)
     unban.add_argument("--execute", action="store_true")
-    unban.add_argument("--approved-by")
+    unban.add_argument("--approval", help="nonce from scripts/approve.py (required with --execute)")
+    unban.add_argument("--approved-by", help="must match the approver in the record when given")
     unban.add_argument("--correlation-id")
 
     sweep = subparsers.add_parser("sweep", help="removes expired bans created by this tool")
     sweep.add_argument("--limit", type=int)
     sweep.add_argument("--execute", action="store_true")
-    sweep.add_argument("--approved-by")
+    sweep.add_argument("--approval",
+                       help="nonce from scripts/approve.py, or omit it when the config sets "
+                            "allow_unattended_sweep")
+    sweep.add_argument("--approved-by",
+                       help="must match the approver in the record; refused for an "
+                            "unattended sweep")
     return parser
 
 

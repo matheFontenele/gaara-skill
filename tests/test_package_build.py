@@ -46,6 +46,7 @@ BASE_FILES = {
     "scripts/log_triage.py": "print('triage')\n",
     "assets/baseline.example.json": "{}\n",
     "assets/config.example.json": "{}\n",
+    "adapters/opencode-v2.jsonc": '{ "permissions": [] }\n',
 }
 
 NEVER_SHIPPED = {

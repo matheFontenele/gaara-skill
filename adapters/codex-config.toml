@@ -1,0 +1,12 @@
+# Codex CLI approval policy. Merge into ~/.codex/config.toml.
+#
+# `untrusted` is the strictest policy that still lets routine read-only work
+# run: commands need approval unless a rule trusts them. Codex has no
+# per-command ask table, so this is a global gate, not one that names this
+# skill's guard script — doctor.py reports it as `configured (global)`.
+#
+# `approval_policy = "never"` is the setting that makes the guard's approval
+# meaningless. Keep `sandbox_mode` at `read-only` unless you have a reason not
+# to: a write-scoped sandbox removes the second obstacle without asking.
+approval_policy = "untrusted"
+sandbox_mode = "read-only"

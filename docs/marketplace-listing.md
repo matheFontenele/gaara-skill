@@ -70,7 +70,8 @@ Unlike a scanner that only lists CVEs, Gaara explains the problem, the condition
 - **Legacy PHP auditing** — dangerous patterns, secrets, SQL injection and PHP 5→8 migration blockers, including end-of-life runtimes with no patch.
 - **Incident response** — read-only IoC collection, evidence hashing, chain of custody and containment guidance.
 - **Emergency CVE workflow** — exposure check, patch availability, mitigation and rollback in one flow.
-- **Guarded remediation** — dry-run first; Fail2ban actions require explicit `--execute --approved-by`; every decision is audited.
+- **Guarded remediation** — dry-run first; a Fail2ban action needs a single-use nonce that a human mints in their own terminal, so a name in a flag cannot authorize anything; every decision is audited.
+- **Environment check** — `doctor.py` reports the tools, log paths and licence on the workstation, and whether each AI harness actually asks before the guarded script runs; `adapters/` ships the minimal configuration for OpenCode (both schemas), Claude Code and Codex.
 - **Four-block vulnerability explanations** — what it is, how it happens, impact, prevention/remediation.
 - **Honest coverage** — what was not assessed is declared, never presented as safe.
 
@@ -112,7 +113,7 @@ above are the same either way.
 No. Gaara explains each term on first use and gives you the exact command to review. It is designed for developers and infrastructure generalists, not only security specialists.
 
 **Does it change my server?**
-No, not by default. Analysis is read-only. The only write path is the Fail2ban guard, and it requires an explicit `--execute --approved-by` after a reviewed dry-run.
+No, not by default. Analysis is read-only. The only write path is the Fail2ban guard: a dry-run, then a human approving that exact action in their own terminal, then a single-use nonce consumed by `--execute`. A name in a flag is not enough.
 
 **Which agents does it work with?**
 Any agent that loads `SKILL.md`: Claude Code, Codex, Cursor, OpenCode, Gemini CLI, OpenClaw and similar. Auto-sync installs directly into Claude Code, Claude Cowork and Codex; every other agent uses the downloaded archive.
@@ -161,7 +162,7 @@ Avoid screenshots with real IPs, hostnames, tokens or customer data. Use documen
 - [ ] Skill imported and a version published from the repository.
 - [ ] Purchase flow tested end to end on a clean machine: checkout → download → install → new session.
 - [ ] Smoke test in at least two agents (Claude Code/Codex/OpenCode).
-- [ ] Version `v3.6.1` published in the listing and the tag pushed.
+- [ ] Version `v3.7.0` published in the listing and the tag pushed.
 - [ ] Seller account and Stripe Connect verified.
 - [ ] Price, license and refund policy set.
 - [ ] About, features, use cases and FAQ pasted from this deck.
