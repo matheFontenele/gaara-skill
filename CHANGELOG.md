@@ -2,6 +2,23 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.6.0] — 2026-11-20
+
+### Added
+
+- **`advisory_check.py`: a CVE answer that can be re-read tomorrow.** "Am I affected by this nginx CVE?" was answered from memory and from whatever the agent had open, which is exactly the failure the skill exists to prevent: a range quoted without a source has no date and cannot be checked. The scanner evaluates reviewed playbooks that ship in `references/advisories/` against facts collected read-only from the host (`nginx -v/-V/-T`, the distribution package version, `/proc/<pid>/exe` against the installed binary, `/etc/os-release`, `lsmod`), and emits findings in the same report schema every other scanner emits — `origin: script`, a `cve/cve-2026-…` category, `requires_approval`, a rollback, and the advisory source with its `retrieved_at`. `--facts` replays a recorded host, so a support case reproduces a verdict without touching the machine.
+- **Three published nginx playbooks** (`CVE-2026-123007`, `CVE-2026-123633`, `CVE-2026-123634`), each with the vendor range read in the session, NVD's score next to the vendor's label, the KEV date, the configuration conditions, the mitigations with their side effects and the verification commands. `references/advisory-playbooks.md` documents the field reference, the verdict set, the freshness rule, the backport rule and the review checklist for adding another one.
+- `--only CVE-…`, `--behind-cdn` / `--no-cdn`, `--format md` and `--output`.
+
+### Behaviour worth knowing
+
+- **There are seven verdicts, and three of them mean "vulnerable code present".** `affected, attack path disabled` (a condition evaluated false) and `affected, reachability unknown` (a fact was not collected) are findings that need the patch; folding them into `not affected` would hide a vulnerable host behind a clean-looking row. The severity drops to `high` for the disabled path and the confidence to `medium` for the undecided one, and the title says which case it is.
+- **`not affected` needs a positive fact** — a version below the introduction, or a module that is not compiled into the binary. No condition matching is `unknown`, and `summary.verdict` is `attention` when any row is `unknown`, because an undecided host is not a stable one.
+- **A distribution package reports `unknown`.** The same `nginx -v` is patched on Ubuntu and unpatched on a build from source, so the upstream range cannot decide it. The script looks for a recorded `distro_backports.<family>` state; `not_backported` lets the range decide, `unknown` stays `unknown`, and `fixed` is rejected at load time — deciding that a distribution backported the fix needs that distribution's advisory, and a wrong `fixed` is the one error that conceals a vulnerable host.
+- **An expired playbook answers `unknown`.** `verified_at` plus `max_age_days` (90) is checked before anything else; stale advisory data degrades to "I cannot say", never to "you are clear".
+- **A published playbook is validated before use.** Every source needs `retrieved_at`, at least one must be the vendor, ranges must be non-empty and ordered, and every mitigation must declare `requires_approval` as a boolean. A malformed published playbook stops the run instead of degrading to `unknown`, because a packaging defect should not hide behind a verdict that looks considered.
+- Nothing from a playbook is executed and nothing is fetched at run time: the only commands are the fixed collector list, and the exploitation indicators are listed for the reader rather than concluded by the script.
+
 ## [3.5.0] — 2026-11-19
 
 ### Fixed

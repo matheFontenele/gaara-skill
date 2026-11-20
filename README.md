@@ -4,7 +4,7 @@
 
 Most security tools hand you a wall of CVEs and a risk score. Gaara explains **what the problem is, how it could happen, what the impact is, and what to do first** — while keeping a strict read-only default and an explicit approval gate for any change.
 
-> **Version 3.5.0 — English edition.** Commercial license. Works with Claude Code, Codex, Cursor, OpenCode, Gemini CLI and any agent that supports `SKILL.md`.
+> **Version 3.6.0 — English edition.** Commercial license. Works with Claude Code, Codex, Cursor, OpenCode, Gemini CLI and any agent that supports `SKILL.md`.
 
 ---
 
@@ -47,25 +47,25 @@ On the Gaara listing, choose **Install skill → Auto-sync** for Claude Code, Cl
 **Direct download** gives you the whole skill as a `.tar.gz` whose name carries the version you bought. The download includes a `.sha256` beside it; check it first, then extract so that `SKILL.md` sits at the top of a folder named `gaara` inside your agent's skills directory:
 
 ```bash
-sha256sum -c gaara-3.5.0.tar.gz.sha256
+sha256sum -c gaara-3.6.0.tar.gz.sha256
 ```
 
 ```bash
 # Claude Code
 mkdir -p ~/.claude/skills/gaara
-tar -xzf gaara-3.5.0.tar.gz -C ~/.claude/skills/gaara --strip-components=1
+tar -xzf gaara-3.6.0.tar.gz -C ~/.claude/skills/gaara --strip-components=1
 
 # Codex
 mkdir -p ~/.codex/skills/gaara
-tar -xzf gaara-3.5.0.tar.gz -C ~/.codex/skills/gaara --strip-components=1
+tar -xzf gaara-3.6.0.tar.gz -C ~/.codex/skills/gaara --strip-components=1
 
 # Cursor
 mkdir -p ~/.cursor/skills/gaara
-tar -xzf gaara-3.5.0.tar.gz -C ~/.cursor/skills/gaara --strip-components=1
+tar -xzf gaara-3.6.0.tar.gz -C ~/.cursor/skills/gaara --strip-components=1
 
 # OpenCode
 mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara"
-tar -xzf gaara-3.5.0.tar.gz -C "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara" --strip-components=1
+tar -xzf gaara-3.6.0.tar.gz -C "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara" --strip-components=1
 ```
 
 `--strip-components=1` assumes the archive wraps everything in one top-level folder, as multi-file skills usually do. If yours extracts `SKILL.md` directly, drop the flag.
@@ -122,8 +122,8 @@ Technical details (CVE, CVSS, file:line, sources) come after the explanation, no
 
 | Control | Behavior |
 |---|---|
-| Analysis scripts | Read-only: `log_triage.py`, `harden_check.py`, `php_audit.py`, `deps_audit.py`, `secrets_scan.py`, `app_surface.py`, `data_exposure.py`, `assessment_report.py`, `validate_report.py`, `ir_triage.sh` |
-| Network access | Only with explicit `--online` (CVE sources) |
+| Analysis scripts | Read-only: `log_triage.py`, `harden_check.py`, `php_audit.py`, `deps_audit.py`, `secrets_scan.py`, `app_surface.py`, `data_exposure.py`, `advisory_check.py`, `assessment_report.py`, `validate_report.py`, `ir_triage.sh` |
+| Network access | Only with explicit `--online` (CVE sources); `advisory_check.py` never uses the network |
 | Secret handling | Passwords, tokens, cookies, JWTs, keys and e-mail addresses are redacted before output |
 | Changes | Require explicit approval in the same session, minimal scope, TTL, audit and rollback |
 | Fail2ban | The only write path; dry-run by default, allowlist, anti-lockout checks, `0600` JSONL audit |
@@ -139,11 +139,11 @@ Gaara does not install tools, edit `sshd_config`, flush jails, disable firewalls
 
 ```text
 SKILL.md                  intent router, safety rules, output contract
-references/               17 focused modules loaded on demand
-scripts/                  16 analysis, reporting and licensing tools
+references/               19 focused modules loaded on demand
+scripts/                  17 analysis, reporting and licensing tools
 assets/                   configuration examples and the license public key
 docs/                     technical guide and marketplace material
-tests/                    452 tests, including golden outputs
+tests/                    469 tests, including golden outputs
 ```
 
 The paid archive ships `SKILL.md`, `LICENSE`, `README.md`, `CHANGELOG.md`, `references/`, `scripts/` and `assets/`. `docs/`, `tests/` and the local work log are not part of it.
@@ -159,6 +159,7 @@ The paid archive ships `SKILL.md`, `LICENSE`, `README.md`, `CHANGELOG.md`, `refe
 | `secrets_scan.py` | Committed credentials, reported without ever printing the value |
 | `app_surface.py` | Next.js route auth, CORS, headers and client-side variables |
 | `data_exposure.py` | Supabase row level security and `service_role` exposure |
+| `advisory_check.py` | nginx advisory playbooks: affected range, build module, configuration reachability and distro backport gap, each with its source |
 | `assessment_report.py` | Consolidates saved JSON reports; `--audience developer` puts the gaps first |
 | `validate_report.py` | Refuses a report whose claims have no evidence |
 | `ir_triage.sh` | Read-only incident IoC collection |
@@ -176,6 +177,7 @@ The paid archive ships `SKILL.md`, `LICENSE`, `README.md`, `CHANGELOG.md`, `refe
 - **Not a certification.** A posture score measures only the controls that were evaluated. Low coverage is reported as insufficient, not as a good grade.
 - **Not a replacement for a security professional, backups, monitoring or an incident-response process.** It organizes the problem and helps you decide.
 - **Dependency coverage is not absolute.** Docker layers, proprietary binaries, non-PHP code and unknown flaws are declared *not assessed*.
+- **Advisory coverage is narrow on purpose.** `advisory_check.py` answers only from the reviewed playbooks that ship with this version — nginx, three CVEs today. An expired playbook, a distribution package whose backport state is unrecorded, or a fact the host did not provide yields `unknown`, which is reported as `attention`, never as clean.
 
 ---
 

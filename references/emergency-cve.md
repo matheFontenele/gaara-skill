@@ -1,6 +1,6 @@
 <!-- gaara-module
 id: emergency-cve
-version: 2.0.0
+version: 2.1.0
 requires: [severity-matrix, safe-operations, legacy-stacks]
 scripts: []
 -->
@@ -133,6 +133,8 @@ docker exec <container> php -v
 **Do not forget:** staging environments, cron, queue workers, internal APIs, appliances with embedded PHP (panels, NAS, cameras), and the developer laptop running the same stack.
 
 `deps_audit.py` correlates CVEs only for what a lockfile resolved. A declared range in `composer.json` or `package.json` without a lockfile beside it is counted and reported as unresolved, never checked. If the deployment does not use the lockfile, compare with what is running: `composer show` / `npm ls --depth=0` on the host, or the version inside the container.
+
+For **nginx**, the inventory is not a declaration in a repository but the binary and the configuration on the host, and the question is not only "which version" but "does this build and this configuration contain the vulnerable path". `scripts/advisory_check.py` answers that from reviewed playbooks (`references/advisories/`), and `references/advisory-playbooks.md` explains the verdict set, the freshness rule and why a distribution package answers `unknown`. Use it before writing a range by hand: a range quoted from memory is unverified by construction, and a distribution version string does not describe the package's patch state.
 
 ### 4.1 Inventory worksheet
 

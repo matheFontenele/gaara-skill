@@ -521,6 +521,16 @@ def _developer_tool_detail(report: dict[str, Any]) -> str:
             parts.append(f"host configuration, score {report['score']} out of 100")
     elif tool == "log_triage":
         parts.append("authentication and web logs, for signs of attack")
+    elif tool == "advisory_check":
+        playbooks = coverage.get("playbooks", 0)
+        parts.append(f"{coverage.get('evaluated', 0)} of {playbooks} advisory playbook(s) checked "
+                     "against the nginx build and configuration")
+        undecided = coverage.get("unknown", 0)
+        if undecided:
+            parts.append(f"{undecided} could not be decided from this host")
+        missing = coverage.get("facts_missing", 0)
+        if missing:
+            parts.append(f"{missing} fact(s) not collected")
     elif tool == "app_surface":
         if not coverage.get("application_checked"):
             parts.append(f"no application check ({coverage.get('framework', 'unknown framework')}"

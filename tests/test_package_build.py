@@ -204,6 +204,13 @@ class RefusalTests(Fixture):
         self.assertIn("NOT INCLUDED", completed.stdout)
         self.assertIn("cannot verify a license", completed.stdout)
 
+    def test_skipping_the_key_check_does_not_claim_the_shipped_key_is_absent(self) -> None:
+        completed = self.build("--skip-key-check")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertIn("shipped, not verified", completed.stdout)
+        self.assertNotIn("NOT INCLUDED", completed.stdout)
+        self.assertIn(f"gaara-{VERSION}/{pb.KEY_RELATIVE}", self.names())
+
     def test_a_malformed_public_key_refuses_the_build(self) -> None:
         self.key.write_text("ed25519-public-key: not-a-key\n", encoding="utf-8")
         completed = self.build()

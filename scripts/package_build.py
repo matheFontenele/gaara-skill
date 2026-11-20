@@ -241,6 +241,12 @@ def main(argv: list[str] | None = None) -> int:
             except (OSError, UnicodeDecodeError, ValueError) as exc:
                 refusals.append(f"`{KEY_RELATIVE}` is not a usable Ed25519 public "
                                 f"key: {exc}")
+    elif (root / KEY_RELATIVE).is_file():
+        # The file still ships — only its verification was skipped. Saying
+        # "not included" here would misdescribe the archive the buyer receives.
+        key_note = f"{KEY_RELATIVE} shipped, not verified (--skip-key-check)"
+    else:
+        key_note = "NOT INCLUDED and the check was skipped: this archive cannot verify a license"
     if refusals:
         print("refusing to build:", file=sys.stderr)
         for refusal in refusals:

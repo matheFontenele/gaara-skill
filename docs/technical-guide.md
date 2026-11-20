@@ -252,7 +252,7 @@ A purchased license is a signed JSON file; nothing about it needs a server.
 
 ```bash
 python3 "$GAARA_HOME/scripts/license_check.py" buyer.json
-python3 "$GAARA_HOME/scripts/license_check.py" buyer.json --package gaara-3.5.0.tar.gz
+python3 "$GAARA_HOME/scripts/license_check.py" buyer.json --package gaara-3.6.0.tar.gz
 ```
 
 The signature is Ed25519 over the canonical form of `payload` (`json.dumps`, sorted keys, no whitespace, UTF-8), verified by `scripts/ed25519.py`, which implements RFC 8032 with the standard library and imports no network module. Exit codes are `0` valid, `1` invalid, `2` usage. When the signature fails, every field is printed as a claim rather than as fact, and an update window that has ended is a warning, not a failure: the license still covers the version the buyer received. Issuing is seller-side (`scripts/license_sign.py keygen` and `issue`) and `keygen` refuses to write the private key inside the repository.
@@ -262,7 +262,7 @@ The signature is Ed25519 over the canonical form of `payload` (`json.dumps`, sor
 The archive a buyer receives is produced by a script, because a digest that cannot be reproduced is not evidence:
 
 ```bash
-python3 scripts/package_build.py            # dist/gaara-3.5.0.tar.gz
+python3 scripts/package_build.py            # dist/gaara-3.6.0.tar.gz
 python3 scripts/package_build.py --output dist --allow-dirty --skip-key-check
 ```
 
@@ -348,6 +348,19 @@ python3 "$GAARA_HOME/scripts/runtime_check.py" /var/www/app --cve-file cve-2026-
 ```
 
 `runtime_check.py` reads what the repository declares (`Dockerfile`, `config.platform.php`, `.php-version`, `.tool-versions`) and never claims to know what is loaded on the host. A version range such as `^8.1` yields `unknown`, not `not affected`, because the running patch level is what decides. It queries nothing unless `--online` or `--cve` is given.
+
+nginx advisories (the running binary and its configuration):
+
+```bash
+# collect from this host: version, build flags, configuration, package, distro
+python3 "$GAARA_HOME/scripts/advisory_check.py" --format md
+
+# one advisory only, or a recorded host replayed elsewhere
+python3 "$GAARA_HOME/scripts/advisory_check.py" --only CVE-2026-123007
+python3 "$GAARA_HOME/scripts/advisory_check.py" --facts facts.json
+```
+
+`advisory_check.py` answers from the playbooks shipped in `references/advisories/`, and it is offline by design: the range, the conditions and the sources were reviewed and dated when the playbook was written, not fetched while the host is being examined. The verdict set separates three states that are easy to conflate — `affected`, `affected, attack path disabled` (a configuration condition evaluated false) and `affected, reachability unknown` (a fact was not collected) — because all three hold vulnerable code and all three need the patch; only `fixed`, `not affected` and `not applicable` are clear, and `unknown` is the fourth answer when the data cannot decide. A distribution package reports `unknown` unless the playbook records that family's backport state, and a playbook past `max_age_days` reports `unknown` instead of a stale range.
 
 Posture and drift:
 
@@ -452,6 +465,7 @@ The skill must declare what it could not do. "Not executed" is a valid result; s
 - `secrets_scan.py` makes no network call, never writes a matched value and reads only the files git would publish; ignored files are not opened.
 - `app_surface.py` reads source code only, sends no request and recognizes the Next.js App Router alone; on any other framework it performs no application check and says so first.
 - `data_exposure.py` reads migrations and source only, never queries the database and only runs when Supabase is detected; on any other stack it performs no database check and says so first. Tables in schemas PostgREST does not expose are counted but never reported as missing RLS.
+- `advisory_check.py` never uses the network, never reads logs, never executes a command taken from a playbook and never tests reachability from the internet. It runs a fixed collector list (`nginx -v`, `-V`, `-T`, a package query, `pgrep`, `lsmod`) and answers from the playbooks shipped with the release. An expired playbook, an unrecorded distribution backport state or a missing fact yields `unknown`; a host with any `unknown` row is reported as `attention`, not `stable`.
 - Secrets are redacted by default in `php_audit.py`, `log_triage.py`, `secrets_scan.py` and reports. Redaction is an extra protection, not a guarantee.
 - Changes require explicit approval in the same session, minimal scope, audit and rollback. The only write path is `f2b_guard.py`.
 - Gaara never installs tools, edits `sshd_config`, flushes jails, disables firewalls, deletes logs or runs destructive commands.
@@ -542,6 +556,7 @@ Main references:
 - `references/plain-language.md` — report contract for readers who cannot audit the output (gaps first, no safety claim);
 - `references/vulnerability-standard.md` — four-block standard for explaining vulnerabilities;
 - `references/vuln-sources.md` — OSV, NVD, KEV, EPSS: endpoints, cache and citation;
+- `references/advisory-playbooks.md` — reviewed advisory data: verdict set, freshness, distribution backports and the publication checklist;
 - `references/incident-response.md` — incident response;
 - `references/EXTENDING.md` — how to add a module.
 
