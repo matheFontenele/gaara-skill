@@ -2,6 +2,12 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.7.1] — 2026-11-20
+
+### Changed
+
+- **Closing a CVE is not declaring a package patched.** A real assessment closed the three nginx HTTP/2 CVEs correctly — installed package at the Ubuntu fixed version, worker restarted after the upgrade — and then said "no pending update" and "the batch is complete". Both were false within hours: `USN-9182-1`, published the same day, shipped a newer package fixing `CVE-2026-125283` (`try_files` with `alias` and a `map` variable, worker crash) and `CVE-2026-123640`. The per-CVE verdict was right; the per-package sentence was not. `references/advisory-playbooks.md` gains §6.1 and a review-checklist item: the authority for a distribution package is that package's advisory list, `apt-cache policy` says nothing without a preceding `apt update`, a USN can publish the same day, and "nothing to do" requires enumerating that list in the same session — otherwise the gap is named in `not_observed`. `SKILL.md` carries the same rule next to the script's limits. No code change: the script never claimed a package was patched, the prose did.
+
 ## [3.7.0] — 2026-11-20
 
 ### Added

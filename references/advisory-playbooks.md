@@ -94,6 +94,20 @@ The script therefore:
 
 Consequence: **a distributed host reports `unknown` for all three nginx CVEs by design.** That is the honest answer today, and the reader must be told it means "we cannot decide from here", not "you are fine".
 
+### 6.1 "These CVEs are patched" is not "the package has no pending update"
+
+A distribution host is decided per **package**, not per CVE, and the package's advisory list moves independently of this playbook set:
+
+- The fixed version in a USN can be **newer** than the one that closes the CVEs you were asked about. A package at `1.24.0-2ubuntu7.20` contains the HTTP/2 fixes; the `try_files`/`alias` fix shipped as `…7.21` the next day. The first fact does not imply the second.
+- A USN can publish **the same day** as the one you read. `apt-cache policy` showing `Installed == Candidate` describes the mirror at that instant, and without a preceding `apt update` it describes nothing at all.
+- The authority for a Debian/Ubuntu package is that **package's** security page (`ubuntu.com/security/cves?package=nginx`) and its USNs — not the CVE pages opened along the way.
+
+The report may say "the installed package contains the fix for A, B and C, confirmed against USN-… on <date>". It must not say "no pending update", "the batch is complete" or "nothing to do" unless it enumerated the package's advisory list **in the same session**; when it did not, that becomes a named gap in `not_observed`: "the package's full advisory list was not enumerated; later advisories for the same package may still be pending".
+
+The same rule applies to a container image: `nginx:1.31.9` is fixed for these playbooks and can still be behind on a later advisory. State which ranges were checked and when, never "the image is current".
+
+Reading one USN is enough to close the CVEs it names. It is not enough to declare a host patched.
+
 ---
 
 ## 7. Playbook field reference (schema `1.0`)
@@ -175,6 +189,7 @@ Findings use the shared report schema: `origin: script`, category `cve/cve-2026-
 8. For every mitigation: `requires_approval: true`, a `side_effects` sentence, and a stated scope. Never write a mitigation that reads as a fix.
 9. Run `--facts` against a vulnerable fixture and a fixed one **before** setting `status: published`.
 10. Set `verified_at` to today and `max_age_days` to the shortest interval you are willing to re-review.
+11. If the response will speak about a distribution package's overall patch state, enumerate that package's advisory list and cite the USN with its date. A per-CVE verdict is not a per-package verdict (§6.1).
 
 ---
 
@@ -186,5 +201,6 @@ Findings use the shared report schema: `origin: script`, category `cve/cve-2026-
 - Tests reachability from the internet. A CDN in front changes what the internet sees, not what the origin runs.
 - Reports `fixed` for a distribution package. See §6.
 - Extends beyond nginx, or beyond the published playbooks. Today that is three CVEs: CVE-2026-123007, CVE-2026-123633, CVE-2026-123634.
+- Decides a distribution package's **overall** patch state. It answers per CVE; a package one version behind can still carry a later fix (§6.1).
 
 Every limit above is repeated in the report's `not_evaluated` and `not_observed` blocks, because a reader who sees three clean rows must also see what was not looked at.
