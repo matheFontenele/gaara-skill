@@ -1,7 +1,7 @@
 ---
 name: gaara
 description: Defensive security copilot for Linux servers and web applications. Triages auth and web logs for brute force, credential stuffing, scanning, path traversal, exploitation attempts and API abuse; investigates possible compromise; runs guided incident response; audits legacy and end-of-life stacks (PHP 5 and other unpatched runtimes) for dangerous patterns and missing patches; inventories project dependencies and correlates them with known vulnerabilities (CVE via OSV/NVD, active exploitation via CISA KEV, priority via EPSS), mapping findings to OWASP Top 10:2025; recommends and verifies hardening for SSH, firewall, fail2ban, TLS, file permissions and secrets. Use when the user asks to analyze logs, investigate suspicious activity, check server security posture, respond to an incident, evaluate an emergency CVE, check whether a project has vulnerabilities, check whether a running nginx build and configuration are exposed to a specific CVE, or harden a server. Also triggers on Portuguese requests about segurança, logs, invasão, vulnerabilidade, OWASP, CVE, hardening and vulnerabilidades.
-version: 3.6.0
+version: 3.6.1
 license: Commercial
 ---
 
@@ -129,7 +129,7 @@ A question about an EOL runtime in October 2026 **is** a question about PHP2Shel
 | `scripts/f2b_guard.py` | check/ban/unban/sweep in an existing jail, with allowlist, TTL, approval and auditing | **Yes** — only with `--execute` and `--approved-by` |
 | `scripts/save_log_report.py` | saves a Markdown log summary, only after confirmation (`--confirmed`) | **Yes** — private file |
 
-Usage details belong to the references for each route. Essential restrictions: `php_audit.py` redacts secrets by default; `secrets_scan.py` never writes a matched value, skips test and example files by default and reads only what git would publish (ignored files are not read); `harden_check.py` is read-only, does not use sudo and only computes a score with sufficient coverage; `deps_audit.py` is offline by default and only reaches sources with `--online`; `advisory_check.py` is offline always, read-only, and its `unknown` is a finding-grade answer rather than an error; `f2b_guard.py` is dry-run by default and changes require valid approval/configuration. Exit code `3` from `deps_audit.py`, `secrets_scan.py`, `app_surface.py` or `data_exposure.py` means a high/critical finding.
+Usage details belong to the references for each route. Essential restrictions: `php_audit.py` redacts secrets by default and labels a tracked environment file (`high`, committed) differently from a local one (`medium`) using only the local, read-only `git ls-files`, declaring `tracked: unknown` when it cannot tell; `secrets_scan.py` never writes a matched value, skips test and example files by default and reads only what git would publish (ignored files are not read); `harden_check.py` is read-only, does not use sudo and only computes a score with sufficient coverage; `deps_audit.py` is offline by default and only reaches sources with `--online`; `advisory_check.py` is offline always, read-only, and its `unknown` is a finding-grade answer rather than an error; `f2b_guard.py` is dry-run by default and changes require valid approval/configuration. Exit code `3` from `deps_audit.py`, `secrets_scan.py`, `app_surface.py` or `data_exposure.py` means a high/critical finding.
 
 ## 5. Standard flow
 

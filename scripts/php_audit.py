@@ -7,6 +7,9 @@ references/finding-schema.md or Markdown for human reading.
 
 Read-only. It does not run the analyzed code, install anything or
 change permissions. The analysis is lexical: it does not follow flow between files.
+To tell a tracked .env from a local one it runs the local, read-only git ls-files;
+when git is unavailable or the path is not a repository, the git state is reported
+as unknown instead of being guessed.
 
 Usage:
     ./php_audit.py /var/www/app
@@ -29,6 +32,7 @@ import os
 import platform
 import re
 import stat
+import subprocess
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -367,6 +371,30 @@ def version_severity(major: int, minor: int | None = None) -> str | None:
     return None
 
 
+GIT_TIMEOUT = 10
+
+
+def _run_git(arguments: list[str], directory: Path) -> str | None:
+    """Run one read-only local git query; None when git cannot answer.
+
+    Only queries that read the index are used: nothing is added, committed,
+    checked out or fetched, and no network is involved. A missing git binary,
+    a path outside a work tree or a failed command all mean "cannot say", which
+    is reported as unknown rather than as untracked.
+    """
+    env = dict(os.environ, GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(directory), *arguments],
+            capture_output=True, text=True, timeout=GIT_TIMEOUT, env=env, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return proc.stdout
+
+
 class Auditor:
     def __init__(self, *, include_vendor: bool = False, max_file_bytes: int = MAX_FILE_BYTES,
                  max_files: int = MAX_FILES) -> None:
@@ -391,6 +419,7 @@ class Auditor:
         self.skipped_vendor = False
         self.read_errors: list[str] = []
         self.files_seen = 0
+        self.git_roots: dict[Path, Path | None] = {}
 
     # ------------------------------------------------------------- registro
 
@@ -1025,7 +1054,33 @@ class Auditor:
                 self.add_eol(path, index, raw, match.group(1),
                              ".tool-versions file", severity)
 
+    def _tracked_by_git(self, file_path: Path) -> bool | None:
+        """True/False when git can answer, None when it cannot.
+
+        A tracked environment file is a committed credential: it left the
+        machine with every clone. A local, untracked one is an exposure that
+        stops at this host. Guessing either way would misstate the blast radius,
+        so "cannot say" stays unknown.
+        """
+        directory = file_path.parent.resolve()
+        if directory not in self.git_roots:
+            top = _run_git(["rev-parse", "--show-toplevel"], directory)
+            root = Path(top.strip()) if top and top.strip() else None
+            self.git_roots[directory] = root.resolve() if root is not None else None
+        root = self.git_roots[directory]
+        if root is None:
+            return None
+        try:
+            relative = file_path.resolve().relative_to(root)
+        except ValueError:
+            return None
+        listing = _run_git(["ls-files", "-z", "--", relative.as_posix()], root)
+        if listing is None:
+            return None
+        return bool(listing.strip("\0"))
+
     def _scan_env(self, path: str, text: str, lines: list[str], file_path: Path) -> None:
+        tracked = self._tracked_by_git(file_path)
         for index, raw in enumerate(lines, 1):
             stripped = raw.strip()
             if not stripped or stripped.startswith("#"):
@@ -1036,23 +1091,52 @@ class Auditor:
             name, value = match.group(1), match.group(2).strip().strip("'\"")
             if is_secret_name(name) and not is_placeholder(value) and not value.startswith("$"):
                 self.secret_values.add(value)
+                if tracked is True:
+                    title = f"Literal credential in the tracked environment file: {name}"
+                    severity = "high"
+                    impact = ("Credential committed to the repository; anyone with read access "
+                              "to the repository, its history or any clone can use it.")
+                    not_observed = [
+                        "the value was not tested against the service",
+                        "the value stays in the commit history unless that history is rewritten",
+                    ]
+                elif tracked is False:
+                    title = f"Literal credential in the local environment file: {name}"
+                    severity = "medium"
+                    impact = ("Credential readable in a local environment file that is not "
+                              "tracked by git; exposure requires access to this file on this "
+                              "machine or to its backups.")
+                    not_observed = [
+                        "the value was not tested against the service",
+                        "an earlier commit may still contain the value; git history was not checked",
+                    ]
+                else:
+                    title = f"Literal credential in the environment file: {name}"
+                    severity = "high"
+                    impact = ("Credential readable in the environment file; any access to the "
+                              "file or the repository allows using it.")
+                    not_observed = [
+                        "the value was not tested against the service",
+                        "whether the file is tracked by git was not determined (git is "
+                        "unavailable or this path is not inside a repository)",
+                    ]
                 self.record(
                     key=(path, "secrets", name.lower()),
                     path=path,
                     line=index,
                     excerpt=secret_excerpt(raw, value),
-                    title=f"Literal credential in the environment file: {name}",
+                    title=title,
                     category="posture/secrets",
-                    severity="high",
+                    severity=severity,
                     confidence="high",
-                    impact=("Credential readable in the environment file; any access to the "
-                            "file or the repository allows using it."),
+                    impact=impact,
                     action="rotate-credential",
                     rollback=("Keep the old credential active until the new one is validated; "
                               "revoke the new one if the integration fails."),
                     false_positive_notes="The value may be an unrecognized placeholder.",
-                    not_observed=["the value was not tested against the service"],
-                    observations={"name": name, "occurrences": 1},
+                    not_observed=not_observed,
+                    observations={"name": name, "occurrences": 1,
+                                  "tracked": "unknown" if tracked is None else tracked},
                 )
 
         if file_path.name == ".env":

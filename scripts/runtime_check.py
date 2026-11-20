@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import log_triage as triage  # noqa: E402
 
 SCHEMA_VERSION = triage.SCHEMA_VERSION
-GAARA_VERSION = "3.6.0"
+GAARA_VERSION = "3.6.1"
 EXCERPT_MAX = triage.EXCERPT_MAX
 SEVERITY_RANK = triage.SEVERITY_RANK
 CONFIDENCE_RANK = triage.CONFIDENCE_RANK
@@ -66,7 +66,14 @@ def scan(paths: list[str], max_files: int) -> list[dict[str, Any]]:
                 dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
                 for name in sorted(names):
                     path = Path(cur) / name
-                    if path.stat().st_size <= 2 * 1024 * 1024:
+                    try:
+                        size = path.stat().st_size
+                    except OSError:
+                        # A dangling symlink (Laravel's public/storage before
+                        # storage:link) or an unreadable entry cannot declare a
+                        # version. Skipping it must not abort the whole scan.
+                        continue
+                    if size <= 2 * 1024 * 1024:
                         files.append((path, root))
                         if len(files) >= max_files:
                             truncated = True

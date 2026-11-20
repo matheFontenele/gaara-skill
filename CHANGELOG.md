@@ -2,6 +2,16 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.6.1] — 2026-11-20
+
+### Added
+
+- **`php_audit.py` tells a committed credential from a local one.** Every `.env` value used to arrive as the same `high` "Literal credential in the environment file", so a token in a tracked `.env.example` — one that left the machine with the first clone — looked identical to a local file that never entered git. The auditor now asks git one read-only question (`git ls-files` on the file) and labels the finding accordingly: tracked means `high` with an impact about the repository and its history; untracked means `medium` with an impact limited to that host; and when git is absent or the path is outside a repository, the severity stays `high` and `observations.tracked` is `"unknown"` with the gap in `not_observed`, because a wrong guess about blast radius is worse than a declared one. No network, no write, no new dependency.
+
+### Fixed
+
+- **One dangling symlink cancelled the PHP runtime check.** `public/storage` is a symlink in every Laravel checkout and dangles until `storage:link` runs; `runtime_check.py` called `stat()` on it inside the directory walk, raised, and returned exit 2 with no report — so the scan produced nothing on a layout it will meet constantly. The walk now skips an entry it cannot stat and continues: a broken link cannot declare a version, and it must not hide the declarations that do exist. Found by running the skill through a second agent on a real repository, which worked around it by copying the manifests into a scratch directory.
+
 ## [3.6.0] — 2026-11-20
 
 ### Added

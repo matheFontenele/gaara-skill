@@ -76,7 +76,7 @@ genuine, not so the seller can watch usage:
 
 ```bash
 python3 scripts/license_check.py buyer.json
-python3 scripts/license_check.py buyer.json --package gaara-3.6.0.tar.gz
+python3 scripts/license_check.py buyer.json --package gaara-3.6.1.tar.gz
 ```
 
 The license is a small JSON document signed over its own `payload`:
@@ -112,7 +112,7 @@ comes from a script:
 
 ```bash
 python3 scripts/package_build.py
-# dist/gaara-3.6.0.tar.gz  +  dist/gaara-3.6.0.tar.gz.sha256
+# dist/gaara-3.6.1.tar.gz  +  dist/gaara-3.6.1.tar.gz.sha256
 ```
 
 The version is read from `SKILL.md`, entries are sorted and the timestamp and

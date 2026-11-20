@@ -252,7 +252,7 @@ A purchased license is a signed JSON file; nothing about it needs a server.
 
 ```bash
 python3 "$GAARA_HOME/scripts/license_check.py" buyer.json
-python3 "$GAARA_HOME/scripts/license_check.py" buyer.json --package gaara-3.6.0.tar.gz
+python3 "$GAARA_HOME/scripts/license_check.py" buyer.json --package gaara-3.6.1.tar.gz
 ```
 
 The signature is Ed25519 over the canonical form of `payload` (`json.dumps`, sorted keys, no whitespace, UTF-8), verified by `scripts/ed25519.py`, which implements RFC 8032 with the standard library and imports no network module. Exit codes are `0` valid, `1` invalid, `2` usage. When the signature fails, every field is printed as a claim rather than as fact, and an update window that has ended is a warning, not a failure: the license still covers the version the buyer received. Issuing is seller-side (`scripts/license_sign.py keygen` and `issue`) and `keygen` refuses to write the private key inside the repository.
@@ -262,7 +262,7 @@ The signature is Ed25519 over the canonical form of `payload` (`json.dumps`, sor
 The archive a buyer receives is produced by a script, because a digest that cannot be reproduced is not evidence:
 
 ```bash
-python3 scripts/package_build.py            # dist/gaara-3.6.0.tar.gz
+python3 scripts/package_build.py            # dist/gaara-3.6.1.tar.gz
 python3 scripts/package_build.py --output dist --allow-dirty --skip-key-check
 ```
 
@@ -463,6 +463,7 @@ The skill must declare what it could not do. "Not executed" is a valid result; s
 - `deps_audit.py` is offline by default; only `--online` reaches OSV/NVD/KEV/EPSS. In a pnpm or npm workspace a `package.json` range is resolved by the nearest ancestor lockfile (the pnpm `importers:` section), so a constraint is never counted as an unpinned dependency.
 - The four code scanners (`secrets_scan.py`, `deps_audit.py`, `app_surface.py`, `data_exposure.py`) skip `examples/`, `samples/`, `test/`, `spec/`, `e2e/` and `cypress/` directories by default, because a finding there does not describe the deployed application. Each one declares how many files or manifests it left out; `--include-examples` and `--include-tests` read them.
 - `secrets_scan.py` makes no network call, never writes a matched value and reads only the files git would publish; ignored files are not opened.
+- `php_audit.py` distinguishes a tracked environment file (`high`: the value is in the repository and its history) from a local, untracked one (`medium`: exposure limited to that host). It runs only the local, read-only `git ls-files`; when git is unavailable or the path is not a repository, the finding stays `high` and `observations.tracked` is `"unknown"`.
 - `app_surface.py` reads source code only, sends no request and recognizes the Next.js App Router alone; on any other framework it performs no application check and says so first.
 - `data_exposure.py` reads migrations and source only, never queries the database and only runs when Supabase is detected; on any other stack it performs no database check and says so first. Tables in schemas PostgREST does not expose are counted but never reported as missing RLS.
 - `advisory_check.py` never uses the network, never reads logs, never executes a command taken from a playbook and never tests reachability from the internet. It runs a fixed collector list (`nginx -v`, `-V`, `-T`, a package query, `pgrep`, `lsmod`) and answers from the playbooks shipped with the release. An expired playbook, an unrecorded distribution backport state or a missing fact yields `unknown`; a host with any `unknown` row is reported as `attention`, not `stable`.
@@ -488,7 +489,7 @@ docker build -f tests/sandbox/Dockerfile -t gaara-sandbox .
 docker run --rm --network none gaara-sandbox
 ```
 
-The suite has **358 tests** covering log triage/redaction, incident response, PHP auditing, dependencies, committed secrets, application surface, database exposure, a two-project Next.js corpus, offline license verification (including the RFC 8032 vectors), developer-audience rendering, Fail2ban, hardening, assessment reports, report validation and saved reports. The sandbox uses `python:3.12-slim`, with no real Fail2ban and no access to the host.
+The suite has **474 tests** covering log triage/redaction, incident response, PHP auditing, dependencies, committed secrets, application surface, database exposure, a two-project Next.js corpus, offline license verification (including the RFC 8032 vectors), developer-audience rendering, Fail2ban, hardening, assessment reports, report validation and saved reports. The sandbox uses `python:3.12-slim`, with no real Fail2ban and no access to the host.
 
 Hermes smoke test, after installation:
 

@@ -120,6 +120,16 @@ class RuntimeCheckTests(unittest.TestCase):
         self.assertTrue(r["scan"]["limits"]["truncated"])
         self.assertTrue(any("the file limit (1) was reached" in x for x in r["summary"]["not_evaluated"]))
 
+    def test_16b_dangling_symlink_does_not_abort_the_scan(self):
+        # Laravel's public/storage is a symlink that dangles until storage:link
+        # runs, so it is present in most fresh checkouts. It cannot declare a
+        # version, and one broken link must not turn the whole scan into an error.
+        t, p = self.fixture("8.4.27"); self.addCleanup(t.cleanup)
+        (p / "public").mkdir()
+        (p / "public/storage").symlink_to("../storage/app/public")
+        declared = rc.scan([str(p)], 50)
+        self.assertEqual([d["version"] for d in declared], ["8.4.27"])
+
     def test_17_affected_evidence_uses_affected_declaration(self):
         # 8.5.13 is the fixed version: it is a real declaration that is *not*
         # affected, so the finding must cite the 8.4.27 Dockerfile and nothing

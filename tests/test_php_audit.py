@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -84,12 +85,15 @@ class PhpAuditTest(unittest.TestCase):
         result, proc = run_json(VULNERABLE)
         self.assertEqual(proc.returncode, 3, proc.stderr)
         self.assertEqual(result["summary"]["verdict"], "incident")
+        # The corpus `.env` is a local fixture that git ignores, so its two
+        # credentials are scored as medium ("local environment file"); the
+        # remaining high secrets live in files that are part of the tree.
         self.assertEqual(result["summary"]["counts"],
-                         {"critical": 4, "high": 13, "medium": 3, "low": 12})
+                         {"critical": 4, "high": 11, "medium": 5, "low": 12})
         # Migration blockers are findings under the contract, but not security
         # findings: the summary separates them so the headline is about risk.
         self.assertEqual(result["summary"]["security_counts"],
-                         {"critical": 4, "high": 13, "medium": 3, "low": 0})
+                         {"critical": 4, "high": 11, "medium": 5, "low": 0})
         self.assertEqual(result["summary"]["migration_work"]["occurrences"], 12)
         categories = {item["category"] for item in result["findings"]}
         for expected in ("code/rce", "code/injection", "code/upload", "posture/secrets",
@@ -209,6 +213,65 @@ class PhpAuditTest(unittest.TestCase):
         result, _ = run_json(root)
         self.assertFalse(any(item["category"] == "posture/permissions"
                              for item in result["findings"]))
+
+    # ------------------------------------------------ onde o segredo circula
+
+    def _git_repo(self, name: str, *added: str) -> Path:
+        root = self.tmp / name
+        root.mkdir()
+        subprocess.run(["git", "init", "-q", str(root)], check=True, capture_output=True)
+        for relative in added:
+            subprocess.run(["git", "-C", str(root), "add", relative],
+                           check=True, capture_output=True)
+        return root
+
+    @unittest.skipUnless(shutil.which("git"), "git is required to classify tracked files")
+    def test_tracked_env_file_is_a_committed_credential(self) -> None:
+        # The leak that matters is the one that travels with the repository.
+        # PHASE 1: a real token in a tracked example file must stay high and say
+        # why: every clone already has it.
+        root = self.tmp / "tracked"
+        root.mkdir()
+        write(root / ".env.example", "BROWSERLESS_TOKEN=realvalue0123456789\n")
+        subprocess.run(["git", "init", "-q", str(root)], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(root), "add", ".env.example"],
+                       check=True, capture_output=True)
+        result, proc = run_json(root)
+        finding = next(item for item in result["findings"]
+                       if item["category"] == "posture/secrets")
+        self.assertEqual(finding["severity"], "high")
+        self.assertEqual(finding["observations"]["tracked"], True)
+        self.assertIn("tracked environment file", finding["title"])
+        self.assertIn("committed to the repository", finding["impact"])
+        self.assertEqual(proc.returncode, 3)
+
+    @unittest.skipUnless(shutil.which("git"), "git is required to classify tracked files")
+    def test_untracked_env_file_is_local_exposure(self) -> None:
+        # A local .env is a real exposure of this host, not a repository leak:
+        # the same severity as a committed one would inflate the headline.
+        root = self._git_repo("untracked")
+        write(root / ".env", "DB_PASSWORD=Secret123\n")
+        result, _ = run_json(root)
+        finding = next(item for item in result["findings"]
+                       if item["category"] == "posture/secrets")
+        self.assertEqual(finding["severity"], "medium")
+        self.assertEqual(finding["observations"]["tracked"], False)
+        self.assertIn("local environment file", finding["title"])
+        self.assertTrue(any("git history was not checked" in note
+                            for note in finding["not_observed"]))
+
+    def test_unknown_git_state_is_declared_not_guessed(self) -> None:
+        # Outside a repository the tool cannot know, so it must not pick a side.
+        root = self.tmp / "nogit"
+        write(root / ".env", "DB_PASSWORD=Secret123\n")
+        result, _ = run_json(root)
+        finding = next(item for item in result["findings"]
+                       if item["category"] == "posture/secrets")
+        self.assertEqual(finding["severity"], "high")
+        self.assertEqual(finding["observations"]["tracked"], "unknown")
+        self.assertIn("Literal credential in the environment file", finding["title"])
+        self.assertTrue(any("git is unavailable" in note
+                            for note in finding["not_observed"]))
 
     # --------------------------------------------------------------- configuration
 
