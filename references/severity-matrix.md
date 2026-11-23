@@ -46,6 +46,8 @@ Record the reason for the downgrade. "I thought it was nothing" is not a justifi
 
 Severity is always **a single value**. When risk depends on a condition — "if this service is not used" — classify by the **worst case** and write the condition in the recommendation.
 
+Worst case means the worst case **consistent with what was observed**, not the advisory's theoretical maximum. When a fact read in this session disables the path — the guard in use is not the one the advisory targets, the vulnerable function is only reached from a write path, the listener is not exposed — that fact caps severity: the finding is `affected, attack path disabled` and `high` is the ceiling (`advisory-playbooks.md` §4). A CVSS 9.2 with a verified disabled path is a `high` finding, and a summary that calls it critical is wrong even though the CVE record says 9.2.
+
 Do not write "HIGH if…" in the severity field. That breaks the schema and prevents comparison between findings.
 
 ### 1.4 External vulnerability layer (CVSS → KEV → EPSS)

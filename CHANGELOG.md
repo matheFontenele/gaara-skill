@@ -2,6 +2,19 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.7.2] — 2026-11-23
+
+### Changed
+
+- **A closed fix line is not a patch line.** `R9` gains its missing precondition and `references/vulnerability-standard.md` §4 gains the rule: "patch before migration" holds only while the installed major still receives security fixes. A real assessment found `laravel/framework` 11.46.1 with five advisories, saw that one of them closes in 11.56.1, and recommended `composer update laravel/framework:^11.56` — three paragraphs after writing that the other four only close in 12.x. Laravel 11's security support ended 2026-03-12, so the recommendation closed one advisory and created the appearance of remediation for four. The rule now requires the vendor support table and its date, names the advisories that will never be fixed in the installed line, and sends the reader to the supported major.
+- **The fixed version is per advisory, not per package.** Same section: a package with several advisories has several `fixed` events across branches, and the upgrade target is the highest of them. The same assessment printed `7.3.7 / 7.4.19` in one cell for `symfony/http-foundation`, which has three advisories — 7.3.7 closes one, the ReDoS and the `IpUtils` SSRF bypass only close in 7.4. The cell read as "either one fixes it".
+- **Counts and patch state come from a validated report.** New `R10`: a severity count, a package's patch state or any sentence read as closure is derived from findings that passed `validate_report.py`, not from a CVSS list. The assessment's headline said "3 critical" while its own body downgraded two of the 9.2 findings to low applicability — which `validate_report.py` already rejects when the counts are in a report file, because the answer was prose. `R10` also requires reconciling scripts that disagree on the same class of finding: the same session reported a high literal credential from `php_audit.py` and zero secrets from `secrets_scan.py`, with no file and no explanation.
+- **`references/severity-matrix.md` §1.3** states the cap explicitly: worst case means the worst case consistent with what was observed, so a verified disabled path makes a 9.2 a `high` finding, not a critical one.
+
+No code change: the validator already enforced the count rule; the prose never reached it.
+
+Tests: 525, green.
+
 ## [3.7.1] — 2026-11-20
 
 ### Changed
