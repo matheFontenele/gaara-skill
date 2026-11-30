@@ -2,17 +2,17 @@
 
 Evidence for the current release. Documentation-only changes do not alter the test count; rerun the commands below on the commit you are reviewing.
 
-This page describes **3.10.0**. The released 3.9.0 evidence is preserved in `docs/baseline/3.9.0/` and is not rewritten.
+This page describes **3.11.0**. The released 3.10.0 and 3.9.0 evidence is preserved in `docs/baseline/3.10.0/` and `docs/baseline/3.9.0/` and is not rewritten.
 
 ## Current suite
 
 - **Date:** 2026-11-30
-- **Gaara:** 3.10.0
-- **Code commit:** `7f27362` (`Merge pull request #3`), which contains `4477339` (runtime, PHP precision, Trivy, precision gate); the release commit adds only the changelog header and this baseline
+- **Gaara:** 3.11.0
+- **Code commit:** the 3.11.0 release commit; the CI run is recorded under GitHub Actions below
 - **Local Python:** 3.12.3
 - **Command:** `python -m pytest -q`
-- **Result:** `518 passed, 37 subtests passed`, exit code `0`
-- **Collection:** `python -m pytest --collect-only -q` → `518 tests collected`
+- **Result:** `527 passed, 37 subtests passed`, exit code `0`
+- **Collection:** `python -m pytest --collect-only -q` → `527 tests collected`
 
 Reproduce:
 
@@ -60,6 +60,29 @@ PASS: sensitivity and precision match the pinned expectations.
 ```
 
 The gate needs the two clones, so it is not part of `pytest`. Its comparison logic and CLI are covered by `tests/test_precision_gate.py` (9 tests) with a stub auditor, so the gate itself cannot silently rot.
+
+## Reproducible comparison (3.11.0)
+
+`scripts/report_compare.py` compares two saved JSON reports by stable identity — category, normalized title, evidence source basename, locator and a digest of the normalized excerpt — so `F-xxx` IDs and absolute clone paths do not split the same finding. It prints `added`, `removed`, `reclassified`, `persistent`, the severity/category counts and both scan IDs and target commits, and it states that a reduced count is not thereby an improvement.
+
+```bash
+python3 scripts/report_compare.py \
+  docs/baseline/3.9.0/dvwa-full.json \
+  docs/baseline/3.10.0/dvwa-full.json --format md
+```
+
+The stored reports explain the 34 → 31 change directly: **0 added, 3 removed, 0 reclassified, 31 persistent**. The three removed are `dvwaPage.inc.php:line 685` (`MYSQL_PASS`) and the `userid:2` token in `token_library_high.php:line 37` and `token_library_impossible.php:line 40`. That is the exact identity of the three highs, not an inference from the totals. `tests/test_report_compare.py` pins the real baselines in addition to synthetic added/removed/reclassified/persistent cases.
+
+## Compose credentials (3.11.0)
+
+`secrets_scan.py` reads the `environment:` block of Compose files and classifies credential-named entries without printing the value. Known lab defaults are `low` `default_credential`; other literals are `medium` `generic_credential`; user names, database names, hosts, interpolation and placeholders are ignored. On DVWA (`502ac150`):
+
+| Severity | Title | Locator | `credential_type` |
+|---|---|---|---|
+| `low` | Default credential in a Compose file: `MYSQL_ROOT_PASSWORD` | `compose.yml:line 31` | `default_credential` |
+| `low` | Default credential in a Compose file: `MYSQL_PASSWORD` | `compose.yml:line 34` | `default_credential` |
+
+The report validates (`valid: true`, no errors or warnings). Before 3.11.0 the same tree returned zero from `secrets_scan.py`; both results remain compatible because the tool never claimed to find every literal password, but the zero is no longer reported without that context. A default credential is `low` because of the isolated-lab context, not because the value is safe.
 
 ## PHP precision and impact wording
 
@@ -122,7 +145,7 @@ Measured on two public repositories, read-only (3.9.0 measurement; the 3.10.0 pr
 
 `tests/corpus/php-vulnerable` keeps the same counts (`4/11/5/12`), so the pass adds no duplicate for a superglobal already inside the sink. The per-file verdicts and the vulnerable/fixed pairs are in `docs/taint-analysis.md`.
 
-## Why 518 and not 525
+## Test arithmetic
 
 The `525` in the 3.7.2 changelog was the count for that release. Version 3.8.0 removed the commercial-licensing and legal-page surface, and with it:
 
@@ -140,6 +163,8 @@ That accounts for the 46-test difference (479). The npm workspace fix adds 3 and
 | taint guards, `SCRIPT_NAME` and impact wording | 4 |
 | precision gate | 9 |
 | **Total** | **518** |
+
+3.11.0 adds 9 more: five in `tests/test_report_compare.py` and four in `tests/test_secrets_scan.py` (three Compose cases and the quoted-value dedup), for **527**.
 
 ## Post-integration audit (3.9.0, historical)
 
@@ -171,11 +196,24 @@ The release was audited from a clean clone of `main` at `7f27362`, not from a de
 
 The three removed DVWA findings are `dvwaPage.inc.php:685` and the `userid:2` token in `token_library_high.php:37` and `token_library_impossible.php:40`. The 5 critical and 12 high real flows are unchanged. `docs/baseline/3.10.0/` keeps the reports and the gate output.
 
+## Post-integration measurement (3.11.0)
+
+3.11.0 changes `secrets_scan.py` and adds `report_compare.py`; it does not change `php_audit.py`, so the DVWA and Firefly III PHP counts in the 3.10.0 audit stand and the precision gate still passes (31 on DVWA, 1 low on Firefly). The new measurements, read-only on 2026-11-30:
+
+| Target | Run | Result |
+|---|---|---|
+| DVWA `502ac150` | `secrets_scan.py` | **2 low** `default_credential` (`compose.yml:31`, `compose.yml:34`); 0 provider secrets |
+| Firefly III `cb8f968` | `secrets_scan.py` | **0 findings** from the new Compose rule |
+| Stored 3.9.0 → 3.10.0 DVWA | `report_compare.py` | **0 added, 3 removed, 0 reclassified, 31 persistent** |
+| Both secrets JSON reports | `validate_report.py` | `valid: true`, no errors or warnings |
+
+No network was used. A clean-clone audit of the 3.11.0 tag, if needed, belongs in `docs/baseline/3.11.0/`; these are the deltas this release introduces, measured on the same pinned commits as the 3.10.0 audit.
+
 ## What this does not prove
 
 The suite proves the behavior covered by the tests and fixtures. It does not prove that every supported harness enforces its approval prompt, that a host is secure, or that a dependency inventory is complete. Those limits are declared in the README and in each report's `not_evaluated`/`unknown` fields.
 
-A pattern finding is not an execution. `docs/triage-notes.md` records five cases where the code was read to decide between "fixed in the tool", "placeholder", "latent and configuration-dependent", "flow confirmed, exploit not demonstrated" and "observability gap".
+A pattern finding is not an execution. `docs/triage-notes.md` records the cases where the code or the reports were read to decide between "fixed in the tool", "placeholder", "default credential with context", "latent and configuration-dependent", "flow confirmed, exploit not demonstrated" and "observability gap".
 
 Not covered in this version:
 

@@ -207,6 +207,20 @@ Rules:
 
 Without `origin`, a hand-written finding and a scanner result look identical in the report. That is the failure this field closes.
 
+#### 3.2.2 `observations.credential_type` — what kind of credential
+
+`observations` is an open object for classification data that does not fit the mandatory fields. For a credential finding (`posture/secrets`, `code/secret-committed`), `secrets_scan.py` sets `credential_type` so the report says *what kind* of credential it is without changing severity:
+
+| Value | Meaning |
+|---|---|
+| `provider_secret` | a provider-specific format (AWS, Stripe, GitHub, Slack, PEM, a connection string) |
+| `generic_credential` | a literal value assigned to a credential-named variable; the shape matches, the provider is unknown |
+| `default_credential` | a documented/default pair for a product or lab (`dvwa`, `p@ssw0rd`, `root`, `admin`, `changeme`) |
+| `placeholder` | an illustrative value (`changeme`, `<your-key>`, `${VAR}`) — normally not emitted |
+| `test_credential` | a credential restricted to tests or fixtures |
+
+The field is additive: `schema_version` stays `1.3`, and a report without it remains valid. It is independent of `severity` and `confidence` — the same `low` line can be `default_credential` in an isolated Compose lab or `generic_credential` in production configuration, and the impact text carries the context. `default_credential` is not a safe value; it is a value whose risk depends on reachability, so it must not be reused outside an isolated lab.
+
 ### 3.3 `evidence[]`
 
 | Field | Rule |

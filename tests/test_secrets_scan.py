@@ -64,6 +64,33 @@ class RepoCase(unittest.TestCase):
 
 
 class DetectionTests(RepoCase):
+    def test_compose_default_credentials(self) -> None:
+        self.write("compose.yml", "services:\n  db:\n    environment:\n      - MYSQL_ROOT_PASSWORD=dvwa\n      - MYSQL_PASSWORD=p@ssw0rd\n      - MYSQL_USER=dvwa\n      - MYSQL_DATABASE=dvwa\n")
+        _, payload = self.run_scan()
+        findings = payload["findings"]
+        self.assertEqual(len(findings), 2)
+        self.assertTrue(all(f["observations"]["credential_type"] == "default_credential" for f in findings))
+        self.assertTrue(all(f["severity"] == "low" for f in findings))
+
+    def test_compose_map_literal_credential(self) -> None:
+        self.write("compose.yaml", "services:\n  db:\n    environment:\n      POSTGRES_PASSWORD: Sup3rS3cretValue\n")
+        _, payload = self.run_scan()
+        self.assertEqual(len(payload["findings"]), 1)
+        finding = payload["findings"][0]
+        self.assertEqual(finding["observations"]["credential_type"], "generic_credential")
+        self.assertEqual(finding["severity"], "medium")
+
+    def test_compose_quoted_map_value_is_reported_once(self) -> None:
+        self.write("compose.yaml", 'services:\n  db:\n    environment:\n      POSTGRES_PASSWORD: "Sup3rS3cretValue"\n')
+        _, payload = self.run_scan()
+        self.assertEqual(len(payload["findings"]), 1)
+        self.assertEqual(payload["findings"][0]["observations"]["credential_type"], "generic_credential")
+
+    def test_compose_non_credentials_and_interpolation_are_ignored(self) -> None:
+        self.write("compose.yml", "services:\n  db:\n    environment:\n      MYSQL_USER=dvwa\n      MYSQL_DATABASE=dvwa\n      DB_SERVER=db\n      MYSQL_PASSWORD=${DB_PASSWORD}\n")
+        _, payload = self.run_scan()
+        self.assertEqual(payload["findings"], [])
+
     def test_aws_key_is_reported_and_the_value_never_appears(self) -> None:
         self.write("config.js", f"const k = '{AWS_KEY}';\n")
         completed, payload = self.run_scan()

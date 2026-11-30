@@ -52,7 +52,7 @@ import log_triage as triage  # noqa: E402
 
 SCHEMA_VERSION = triage.SCHEMA_VERSION
 TOOL = "secrets_scan"
-GAARA_VERSION = "3.10.0"
+GAARA_VERSION = "3.11.0"
 TOOL_VERSION = "1.0.0"
 
 MAX_FILE_BYTES = 2 * 1024 * 1024
@@ -217,6 +217,14 @@ SUPABASE_PUBLIC_KEY_RE = re.compile(r"\bsb_publishable_[A-Za-z0-9_-]{16,}\b")
 REFERENCE_RE = re.compile(r"(?i)^(?:ref|key|token|value|secret|password|passwd|pwd)$")
 TRIVIAL_VALUES = {"none", "null", "true", "false", "undefined", "secret", "password", "passwd",
                   "changeme", "test", "admin", "root", "123456", "12345678"}
+COMPOSE_CREDENTIAL_NAME_RE = re.compile(
+    r"(?i)(?:PASSWORD|PASSWD|PWD|SECRET|TOKEN|API_KEY|APP_KEY|PRIVATE_KEY|ACCESS_KEY|CLIENT_SECRET|DB_PASS)"
+)
+COMPOSE_DEFAULT_CREDENTIALS = {"dvwa", "p@ssw0rd", "root", "admin", "password", "passwd",
+                               "changeme", "123456", "12345678", "secret", "test"}
+COMPOSE_ENV_LIST_RE = re.compile(r"^\s*-\s*([A-Za-z_][A-Za-z0-9_]*)=(.*?)\s*$")
+COMPOSE_ENV_MAP_RE = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.*?)\s*$")
+COMPOSE_FILES = {"docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"}
 
 AWS_KEY_EXAMPLE = "AKIAIOSFODNN7EXAMPLE"
 
@@ -440,11 +448,11 @@ class Hit:
     """One identified secret. The value is kept only in memory, never serialized."""
 
     __slots__ = ("rule", "label", "severity", "confidence", "path", "line", "column",
-                 "excerpt", "value", "note", "occurrences", "locations")
+                 "excerpt", "value", "note", "occurrences", "locations", "credential_type")
 
     def __init__(self, *, rule: str, label: str, severity: str, confidence: str,
                  path: Path, line: int, column: int, excerpt: str, value: str,
-                 note: str | None) -> None:
+                 note: str | None, credential_type: str | None = None) -> None:
         self.rule = rule
         self.label = label
         self.severity = severity
@@ -455,6 +463,7 @@ class Hit:
         self.excerpt = excerpt
         self.value = value
         self.note = note
+        self.credential_type = credential_type
         self.occurrences = 1
         self.locations = [f"{path.as_posix()}:{line}"]
 
@@ -541,12 +550,38 @@ def scan_text(path: Path, text: str, hits: dict[tuple[str, str], Hit],
     """Matches one file. Returns counters used for the coverage block."""
     stats = {"lines": 0, "jwt_public": 0, "jwt_service": 0}
     parsed_lines = text.splitlines()
+    compose_environment_indent: int | None = None
     for index, raw in enumerate(parsed_lines):
         number = index + 1
         if number > 200_000:
             break
         line = raw[:LINE_MAX]
         stats["lines"] += 1
+        is_compose = path.name.lower() in COMPOSE_FILES or path.name.lower().endswith((".compose.yml", ".compose.yaml"))
+        indent = len(line) - len(line.lstrip())
+        if is_compose and re.match(r"^\s*environment\s*:\s*(?:#.*)?$", line):
+            compose_environment_indent = indent
+            continue
+        if is_compose and line.strip() and not line.lstrip().startswith("#") and compose_environment_indent is not None and indent <= compose_environment_indent:
+            compose_environment_indent = None
+        if is_compose and compose_environment_indent is not None:
+            match = COMPOSE_ENV_LIST_RE.match(line) or COMPOSE_ENV_MAP_RE.match(line)
+            if match:
+                name, value = match.group(1), match.group(2).strip().strip("'\"")
+                if (COMPOSE_CREDENTIAL_NAME_RE.search(name) and value and
+                        value.lower() not in {"true", "false", "null", "none"} and
+                        not PLACEHOLDER_RE.search(value) and not value.startswith(("${", "$("))):
+                    default = value.lower() in COMPOSE_DEFAULT_CREDENTIALS
+                    excerpt = redact_span(line, match.start(2), match.end(2), name)
+                    hit = Hit(rule="compose-default-credential" if default else "compose-literal-credential",
+                              label=name, severity="low" if default else "medium",
+                              confidence="high" if default else "medium", path=path, line=number,
+                              column=match.start(2) + 1, excerpt=excerpt, value=value,
+                              note=None, credential_type="default_credential" if default else "generic_credential")
+                    _register(hits, hit)
+                    # A Compose environment entry is one credential: do not let the
+                    # generic assignment rule report the same value a second time.
+                    continue
         for public_match in SUPABASE_PUBLIC_KEY_RE.finditer(line):
             stats["jwt_public"] += 1
 
@@ -569,7 +604,7 @@ def scan_text(path: Path, text: str, hits: dict[tuple[str, str], Hit],
                 hit = Hit(rule=rule["rule"], label=rule["label"], severity=rule["severity"],
                           confidence=rule["confidence"], path=path, line=number,
                           column=match.start() + 1, excerpt=excerpt, value=value,
-                          note=rule.get("note"))
+                          note=rule.get("note"), credential_type="provider_secret")
                 _register(hits, hit)
 
         for match in JWT_RE.finditer(line):
@@ -587,10 +622,11 @@ def scan_text(path: Path, text: str, hits: dict[tuple[str, str], Hit],
                       severity="low" if demo or example else "high",
                       confidence="high" if demo else "medium", path=path, line=number,
                       column=match.start() + 1, excerpt=excerpt, value=value,
-                       note=("This is the demo key published in the Supabase documentation: it only works "
-                             "against a local stack that uses the default demo secret." if demo else
-                             "service_role bypasses row level security. In a server-only .env "
-                             "this is expected; in code that ships to the browser it is a leak."))
+                      note=("This is the demo key published in the Supabase documentation: it only works "
+                            "against a local stack that uses the default demo secret." if demo else
+                            "service_role bypasses row level security. In a server-only .env "
+                            "this is expected; in code that ships to the browser it is a leak."),
+                      credential_type="provider_secret")
             _register(hits, hit)
 
         for match in GENERIC_ASSIGN_RE.finditer(line):
@@ -606,7 +642,8 @@ def scan_text(path: Path, text: str, hits: dict[tuple[str, str], Hit],
                       severity="medium", confidence="low", path=path, line=number,
                       column=match.start(2) + 1, excerpt=excerpt, value=value,
                       note="This rule matches a pattern, not a known credential format: "
-                           "confirm manually before treating it as a leaked secret.")
+                            "confirm manually before treating it as a leaked secret.")
+            hit.credential_type = "generic_credential"
             _register(hits, hit)
 
         if example:
@@ -717,11 +754,16 @@ def build_findings(hits: Iterable[Hit]) -> list[dict[str, Any]]:
             "locations": hit.locations,
             "column": hit.column,
         }
-        if hit.rule not in {"private-key-block", "database-uri-with-password", "generic-secret"}:
+        if hit.credential_type:
+            observations["credential_type"] = hit.credential_type
+        if hit.rule not in {"private-key-block", "database-uri-with-password", "generic-secret",
+                            "compose-literal-credential", "compose-default-credential"}:
             observations["prefix"] = hit.value[:4]
         command = None  # revoking depends on the provider; a guessed command is worse than none
         items.append(triage.finding(
-            title=f"Committed {hit.label}",
+            title=(f"Default credential in a Compose file: {hit.label}" if hit.rule == "compose-default-credential"
+                   else f"Literal credential in a Compose file: {hit.label}" if hit.rule == "compose-literal-credential"
+                   else f"Committed {hit.label}"),
             category="code/secret-committed",
             severity=hit.severity,
             confidence=hit.confidence,
@@ -732,8 +774,12 @@ def build_findings(hits: Iterable[Hit]) -> list[dict[str, Any]]:
                 "redacted": True,
                 "source_type": "code",
             }],
-            impact=IMPACTS.get(hit.rule, "A credential was found in the repository. "
-                                            "Treat it as leaked until proven otherwise."),
+            impact=("A default/demo credential is declared; it is acceptable only for an isolated local lab and must not be reused in a shared or reachable environment."
+                    if hit.rule == "compose-default-credential" else
+                    "Anyone with repository access can use this credential if the service is reachable."
+                    if hit.rule == "compose-literal-credential" else
+                    IMPACTS.get(hit.rule, "A credential was found in the repository. "
+                                          "Treat it as leaked until proven otherwise.")),
             action=action,
             rollback=("not reversible by rollback: rotating invalidates the exposed credential. "
                       "The new value must be stored outside the repository, and the old one deleted "

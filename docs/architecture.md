@@ -1,6 +1,6 @@
 # Architecture and security model
 
-This page describes the current 3.10.0 behavior. The entry point is `SKILL.md`; the code that performs analysis lives in `scripts/`; the knowledge that is loaded only when needed lives in `references/`.
+This page describes the current 3.11.0 behavior. The entry point is `SKILL.md`; the code that performs analysis lives in `scripts/`; the knowledge that is loaded only when needed lives in `references/`.
 
 ## Request flow
 

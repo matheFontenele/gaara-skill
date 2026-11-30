@@ -1,6 +1,6 @@
-# Triage notes: five scanner findings
+# Triage notes: scanner cases
 
-A scanner output is a claim about code, not a verdict about risk. These are five cases that were checked by reading the code, with the exact reason each one landed where it did. They are written down so the next run does not have to redo the reasoning, and so a number in a summary can be traced back to a fact.
+A scanner output is a claim about code, not a verdict about risk. These are the cases that were checked by reading the code or the reports, with the exact reason each one landed where it did. They are written down so the next run does not have to redo the reasoning, and so a number in a summary can be traced back to a fact.
 
 ## 1. npm workspace ranges — scanner limitation, fixed in code
 
@@ -81,6 +81,32 @@ Both branches append a fixed suffix, `/help/help.php` or `/help/help.{$locale}.p
 
 **What would settle it, read-only:** the output of `php -v` and `php-fpm -i` on the deployed host, plus the image digest actually running. Nothing in the repository can answer it.
 
+## 6. Default credentials in a Compose file — context, not a leak
+
+**Scanner:** before 3.11.0, `secrets_scan.py` returned zero on DVWA. The tree contains `MYSQL_ROOT_PASSWORD=dvwa` and `MYSQL_PASSWORD=p@ssw0rd` in `compose.yml`.
+
+**Check:** each value is a literal, credential-named entry inside the `environment:` block. The database service does not publish `3306` in the Compose file, and the web service was previously bound to loopback; neither the effective port mapping nor a running container was verified, because no DVWA container was active during the audit.
+
+**What the tool now says (3.11.0):** two `low` `posture/secrets` findings, `observations.credential_type: default_credential`, at `compose.yml:31` and `compose.yml:34`. The impact says the default is acceptable only for an isolated local lab and must not be reused; the action is `rotate-credential` with approval. The report validates. The value is not printed, and the Compose rules do not emit a prefix either.
+
+**Verdict:** a real literal value, classified by context. Both results are compatible: the old zero meant "no provider-format token matched", not "the repository has no password". A `default_credential` is `low` because of the lab context, not because the value is safe in a shared or reachable environment.
+
+## 7. DVWA 34 → 31 — explained by a stable diff, not assumed
+
+**Question:** a 3.9.0 run reported 34 findings (5/15/14) and a 3.10.0 run reported 31 (5/12/14). A lower count is not proof of a fix.
+
+**Check:** `scripts/report_compare.py` matches findings by category, normalized title, evidence file basename, locator and excerpt digest, so two different clone directories do not split the same finding:
+
+```bash
+python3 scripts/report_compare.py \
+  docs/baseline/3.9.0/dvwa-full.json \
+  docs/baseline/3.10.0/dvwa-full.json --format md
+```
+
+Result: **0 added, 3 removed, 0 reclassified, 31 persistent**. The three removed are `dvwaPage.inc.php:685` (a display label) and the same `userid:2` test token in `token_library_high.php:37` and `token_library_impossible.php:40`.
+
+**Verdict:** the three highs are the false positives fixed in 3.10.0; no real flow disappeared and nothing new appeared. The diff does not by itself prove that the remaining 31 are correct — it proves what changed, which is the question the totals could not answer.
+
 ## Counting rules that go with these cases
 
 | Claim | What the number is |
@@ -88,7 +114,7 @@ Both branches append a fixed suffix, `/help/help.php` or `/help/help.{$locale}.p
 | "521 dependencies" | entries, not unique: 229 runtime + 292 dev. Unique `(ecosystem, name, version)` is 500; runtime unique is 211 (152 Packagist + 59 npm) |
 | "consulted in OSV/KEV/EPSS/NVD" | `deps_audit.py` queries OSV per entry and reads KEV. EPSS and NVD only enrich CVEs that OSV returned; with zero advisories they are not queried at all |
 | "Packagist advisories API" | not part of `deps_audit.py`. If a manual query was made, record it as a separate source with URL and date; it cannot be attributed to the tool's coverage |
-| "DVWA 34 findings" (3.9.0) | 34 = 5/15/14. 3.10.0 reports 31 = 5/12/14 after removing three label/test-token false positives; the taint flows are unchanged |
+| "DVWA 34 findings" (3.9.0) | 34 = 5/15/14. 3.10.0 reports 31 = 5/12/14 after removing three label/test-token false positives; the taint flows are unchanged. `report_compare.py` confirms 0 added / 3 removed / 31 persistent |
 | "Firefly 6 findings" (3.9.0) | 6 = 5 high `.env` placeholders + 1 medium HIBP `sha1`. 3.10.0 reports 1 low (the HIBP lookup) |
 | "252 files" (DVWA) | the tree has 281 files; `php_audit.py` read 169 PHP + 2 configuration files (12,965 lines). A different count needs its own command and output |
 | "1,749 PHP files" (Firefly) | matches: 1,749 PHP + 6 configuration, 215,406 lines |
