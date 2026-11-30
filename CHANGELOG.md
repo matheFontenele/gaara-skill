@@ -2,6 +2,29 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.11.0] — 2026-11-30
+
+### Added
+
+- **`scripts/report_compare.py`.** Compares two Gaara JSON reports by a stable finding identity — category, whitespace-normalized title, evidence file basename, locator and a digest of the normalized excerpt — and reports `added`, `removed`, `reclassified` and `persistent` findings, with severity/category counts and both scan IDs and target commits. Markdown and JSON output. The identity ignores `F-xxx` IDs and absolute paths, so the same finding in two clone directories stays the same finding, and the output does not treat a lower count as an improvement: it states that a removed finding is not thereby a false positive.
+  - The 3.9.0 → 3.10.0 DVWA reports now diff as **0 added, 3 removed, 0 reclassified, 31 persistent**. The three removed are `dvwaPage.inc.php:685` and the `userid:2` token in `token_library_high.php:37` and `token_library_impossible.php:40`; that is the exact explanation of 34 → 31, instead of an inference from the totals.
+- **Compose default-credential detection in `secrets_scan.py`.** The scanner reads the `environment:` block of `compose.yml`, `compose.yaml`, `docker-compose.yml` and `docker-compose.yaml` (list and map form) and classifies credential-named entries: known lab/demo defaults (`dvwa`, `p@ssw0rd`, `root`, `admin`, `changeme`, …) are `default_credential` (`low`, `high` confidence); other literal values are `generic_credential` (`medium`, `medium` confidence). User names, database names, hosts, ports, `${...}`/`$(...)` interpolation, booleans, `null`/`none` and placeholder values are not reported. On DVWA the scan now reports two `low` `default_credential` findings (`MYSQL_ROOT_PASSWORD` and `MYSQL_PASSWORD` in `compose.yml`) instead of zero.
+
+### Changed
+
+- **Credential findings carry `observations.credential_type`.** `secrets_scan.py` sets `provider_secret` on provider-format matches, `generic_credential` on the generic assignment rule, and `default_credential`/`generic_credential` on Compose entries. Severity and confidence are unchanged; the classification is a separate dimension, documented in `references/finding-schema.md` §3.2.2, so a report can say *what kind* of credential it is without inflating the severity of a lab default.
+- A Compose environment entry is reported once: the generic assignment rule no longer reports the same line a second time when the value is quoted.
+
+### Documentation
+
+- `docs/triage-notes.md` adds the Compose default-credential case and the reproducible 34 → 31 diff.
+- `docs/verification.md` records the 527-test suite, the comparator evidence and the DVWA credential measurement.
+- `references/finding-schema.md` documents `observations.credential_type`; README and the technical guide record the new tool and the test count.
+
+### Known limit
+
+- `secrets_scan.py` still does not read git history and does not test whether a credential is active. A `default_credential` is low severity because of the context, not because the value is safe; in a shared or reachable environment it must be rotated. `report_compare.py` identifies what changed between two reports; it does not prove which side is correct.
+
 ## [3.10.0] — 2026-11-30
 
 ### Added
