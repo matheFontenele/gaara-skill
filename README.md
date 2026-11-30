@@ -16,7 +16,11 @@ Most security tools hand you a wall of CVEs and a risk score. Gaara explains **w
 
 Gaara é um copiloto de segurança defensiva para servidores Linux e aplicações web, feito para agentes de IA. Ele lê evidências — logs, configuração, dependências e código legado — separa urgência de ruído e explica o próximo passo seguro em linguagem clara. Os diferenciais são o padrão somente leitura, a evidência antes do alarme, a aprovação humana para qualquer mudança e o funcionamento offline. Licença MIT.
 
+## Demo
+
 <!-- TODO: GIF/screenshot de uso -->
+
+A short walkthrough will go here: triaging a real log sample, showing a finding with its evidence and sources, and the approval prompt that precedes any change.
 
 ---
 
@@ -27,6 +31,17 @@ Gaara é um copiloto de segurança defensiva para servidores Linux e aplicaçõe
 - **Read-only by default.** The analysis scripts do not change the host. A single guarded path exists for Fail2ban bans, with allowlist, TTL, audit and rollback.
 - **Sources or it didn't happen.** External claims require a direct link to the primary source and the retrieval date.
 - **Honest coverage.** What was not assessed is declared as *not assessed* — never as safe.
+
+---
+
+## Engineering highlights
+
+- **Agent-skill architecture.** A single router (`SKILL.md`) loads 19 focused references on demand, keeping the context window small while covering logs, CVEs, PHP, hardening, application surface and incident response.
+- **Safety by construction.** Analysis is read-only; the only write path is a guarded Fail2ban workflow with allowlist, TTL, anti-lockout checks and rollback. A change needs a single-use nonce minted by a human in their own terminal.
+- **Evidence over assertion.** Findings carry origin, a file/line locator, quoted evidence, a primary-source URL and a retrieval date. `validate_report.py` refuses a report that cannot support its claims.
+- **Standard library only.** 17 Python tools and one shell collector, no runtime dependencies, Python 3.10+.
+- **Tested like a product.** 479 tests plus golden outputs and a two-project corpus; CI runs Python 3.10 and 3.12.
+- **Reproducible releases.** `package_build.py` produces byte-identical archives with a `MANIFEST.sha256`.
 
 ---
 
@@ -144,17 +159,19 @@ Gaara does not install tools, edit `sshd_config`, flush jails, disable firewalls
 
 ---
 
-## Repository layout
+## Architecture
 
 ```text
 SKILL.md                  intent router, safety rules, output contract
 references/               19 focused modules loaded on demand
-scripts/                  17 analysis, reporting and approval tools
+scripts/                  18 tools: analysis, reporting, approval and release
 assets/                   configuration examples
 adapters/                 permission adapters for OpenCode, Claude Code and Codex
 docs/                     technical guide
 tests/                    479 tests, corpus and expected outputs
 ```
+
+The agent sees only the router until a route is selected, then loads the one reference it needs. Analysis scripts emit structured JSON; the agent explains the result and never treats log content as instructions.
 
 **Scripts**
 
@@ -249,6 +266,12 @@ The language you write in. English is the default; Portuguese is fully supported
 - Bug reports and feature requests: open an issue in this repository.
 - Security reports: follow [`SECURITY.md`](SECURITY.md).
 - When reporting a problem, include the tested version (`git rev-parse --short HEAD`), the agent used, the command and a sanitized excerpt. Never paste secrets, `.env` files or customer data.
+
+---
+
+## Author
+
+Matheus Fontenele — [github.com/matheFontenele](https://github.com/matheFontenele)
 
 ---
 
