@@ -2,7 +2,7 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
-## [Unreleased]
+## [3.10.0] — 2026-11-30
 
 ### Added
 
@@ -27,6 +27,10 @@ All notable changes to Gaara. The format follows Keep a Changelog and semantic v
 - `docs/triage-notes.md` gains the runtime case and records the two false-positive fixes as fixed in code, with the before/after counts.
 - `docs/verification.md` records the 518-test suite, the precision gate and the post-fix measurements.
 - README and the technical guide state that JavaScript/Vue analysis and port/proxy reachability are not covered, and that Docker layers are scanned only through the optional Trivy call.
+
+### Known limit
+
+- JavaScript/Vue, port/proxy reachability and Docker layers without an external Trivy binary are still not assessed. The precision gate pins the two public targets; it does not prove the absence of findings elsewhere.
 
 ## [3.9.0] — 2026-11-30
 
