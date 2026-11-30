@@ -1,6 +1,6 @@
 <!-- gaara-module
 id: finding-schema
-version: 3.1.0
+version: 3.2.0
 requires: []
 scripts: []
 -->
@@ -154,6 +154,10 @@ Rules:
 | `severity` | enum | `critical` \| `high` \| `medium` \| `low` |
 | `confidence` | enum | `high` \| `medium` \| `low` |
 | `origin` | enum | `script` \| `agent-confirmed` (1.3) \| `inferred` — mandatory from 1.2 (see §3.2.1) |
+| `finding_type` | enum | What the finding claims, independent of severity — mandatory from 1.4 (see §3.2.3) |
+| `validation_status` | enum | `unvalidated` \| `evidence_backed` \| `confirmed` — mandatory from 1.4 |
+| `exploitability` | enum | `not_assessed` (default) \| `plausible` \| `constrained` \| `demonstrated` |
+| `environment_scope` | enum | Where the claim applies — mandatory from 1.4 (see §3.2.3) |
 | `evidence` | array | **Minimum 1** item |
 | `impact` | string | What the attacker can achieve, in practice |
 | `recommendation.action` | enum | §5 |
@@ -220,6 +224,68 @@ Without `origin`, a hand-written finding and a scanner result look identical in 
 | `test_credential` | a credential restricted to tests or fixtures |
 
 The field is additive: `schema_version` stays `1.3`, and a report without it remains valid. It is independent of `severity` and `confidence` — the same `low` line can be `default_credential` in an isolated Compose lab or `generic_credential` in production configuration, and the impact text carries the context. `default_credential` is not a safe value; it is a value whose risk depends on reachability, so it must not be reused outside an isolated lab.
+
+#### 3.2.3 `finding_type` — what the finding claims
+
+`schema_version 1.4` separates the *nature* of a result from its severity. A `low` lab default, a confirmed injection flow and a gap in coverage are not the same kind of claim, even when they share a severity color. The four fields are mandatory from 1.4 and additive for older readers.
+
+| Field | Values |
+|---|---|
+| `finding_type` | `vulnerability_finding`, `potential_vulnerability`, `environment_observation`, `credential_finding`, `default_credential`, `informational`, `intentional_vulnerability`, `coverage_gap`, `not_applicable` |
+| `validation_status` | `unvalidated` (pattern/manifest only), `evidence_backed` (the cited line supports the claim, not reproduced), `confirmed` (condition reproduced or directly observed) |
+| `exploitability` | `not_assessed` (default), `plausible`, `constrained` (a mitigation or path blocks it), `demonstrated` |
+| `environment_scope` | `repository`, `declared_deployment`, `container_image`, `deployed_host`, `runtime_process`, `agent_runtime`, `unknown` |
+
+Rules that keep the values honest:
+
+- A taint flow is a `potential_vulnerability` at `evidence_backed`: the path is a fact, the exploit is not. A sink is not an execution.
+- `coverage_gap` is an unresolved identity (unpinned version, manifest not read, image not scanned), never a clean result and never a `patch` action.
+- A `posture/secrets` weak-hash finding is `potential_vulnerability`; the HIBP lookup is `informational`, because the hash is correct for the protocol and the risk is conditional on debug logging. A literal credential is `credential_finding`; a documented lab default is `default_credential`.
+- `intentional_vulnerability` is never inferred from a path or a repository name. It requires `scan.context: "intentional-lab"`; without it, DVWA-style code stays a `vulnerability_finding`/`potential_vulnerability` in `repository` scope.
+- `origin: inferred` can be `potential_vulnerability`, `environment_observation`, `coverage_gap` or `informational`; it can never be a confirmed vulnerability.
+- Severity and confidence are unchanged by this field. A `critical` `potential_vulnerability` is a serious path whose exploitability was not demonstrated.
+
+```json
+{
+  "finding_type": "potential_vulnerability",
+  "validation_status": "evidence_backed",
+  "exploitability": "not_assessed",
+  "environment_scope": "repository"
+}
+```
+
+#### 3.2.4 `summary.runtime` — declared, simulated, image and observed
+
+`runtime_check.py` (1.4) separates four questions that a manifest alone cannot answer:
+
+```json
+"runtime": {
+  "declared_runtime": [{"version": "^8.4", "source": "composer.json", "line": 12,
+                        "locator": "require.php", "scope": "constraint",
+                        "confidence": "low", "pinned": false}],
+  "composer_platform_runtime": [{"version": "8.4", "source": "composer.json", "line": 14,
+                                 "locator": "config.platform.php", "scope": "deploy",
+                                 "confidence": "medium", "pinned": true}],
+  "image_runtime": [{"reference": "php:8-apache", "tag": "8-apache", "version": "8",
+                     "version_basis": "tag", "digest": null, "source": "Dockerfile",
+                     "line": 1, "pinned": false, "pinned_by": "tag"}],
+  "observed_runtime": {"version": "8.3.14", "source": "--observed-php",
+                       "provenance": "operator-supplied", "recorded_at": "..."},
+  "runtime_verification_status": "verified",
+  "verification_note": "optional: why the status is unverified"
+}
+```
+
+| Situation | `declared_runtime` | `composer_platform_runtime` | `image_runtime` | `observed_runtime` | status |
+|---|---|---|---|---|---|
+| manifest only | constraint entry | `[]` | `[]` | `null` | `unverified` |
+| `config.platform.php` | as above | entry | `[]` | `null` | `unverified` |
+| floating tag `php:8-apache` | from manifest | `[]` | version `8`, `pinned: false` | `null` | `unverified` |
+| digest `php:8.3@sha256:…` | from manifest | `[]` | version only from the tag; `digest`, `pinned: true` | `null` | `unverified` |
+| `--observed-php 8.3.14` | from manifest | as present | as present | operator-supplied | `verified` if consistent with a pinned declaration/tag; mismatch or unparseable → `unverified` |
+| nothing found | `[]` | `[]` | `[]` | `null` | `not_running` |
+
+What the tool can and cannot claim: it can report what a file declares, with `file:line`; what the caller observed, with `provenance: operator-supplied`; and whether the two agree. It cannot claim that a digest proves a PHP version, that a tag resolved to a digest, that the host runs the declared version, or that a `verified` runtime is patched. `verified` means *consistent with the declaration*, not *host-confirmed by the tool*.
 
 ### 3.3 `evidence[]`
 
@@ -302,7 +368,7 @@ Rules:
 
 #### 3.4.3 Accepted versions
 
-`schema_version` `1.0`, `1.1`, `1.2` and `1.3` are valid. `1.1` is **additive**: it accepts the `supply-chain/` prefix in `category`, `coverage` in `summary` and `retrieved_at` in any API evidence. `1.2` adds the mandatory `findings[].origin`; `counts` covers only `script` findings. `1.3` adds `origin: agent-confirmed` — an observation the agent made by reading the cited line — and includes it in `counts`, because a committed key that was read is not a hypothesis. A `1.2` report keeps the two-value enum and is still valid. Older results remain valid and do not need to be migrated, but they declare no provenance and the summary must say so.
+`schema_version` `1.0`, `1.1`, `1.2`, `1.3` and `1.4` are valid. `1.1` is **additive**: it accepts the `supply-chain/` prefix in `category`, `coverage` in `summary` and `retrieved_at` in any API evidence. `1.2` adds the mandatory `findings[].origin`; `counts` covers only `script` findings. `1.3` adds `origin: agent-confirmed` — an observation the agent made by reading the cited line — and includes it in `counts`, because a committed key that was read is not a hypothesis. `1.4` adds the mandatory `finding_type`, `validation_status` and `environment_scope`, the optional `exploitability`, and the optional `summary.runtime` block. `1.0`–`1.3` reports remain valid and do not need to be migrated; a validator must not require the 1.4 fields of them.
 
 #### 3.4.4 Verdict in a dependency audit
 
@@ -362,6 +428,13 @@ A result is accepted only if **all** of these are true:
 - [ ] `counts` matches the observed findings, level by level
 - [ ] `correlations[].findings` references existing IDs
 - [ ] `source_type = advisory` has `url` and `retrieved_at`
+- [ ] In `1.4`, every finding declares a valid `finding_type`, `validation_status` and `environment_scope`; `exploitability`, when present, is valid
+- [ ] `potential_vulnerability` is never `confirmed`; `vulnerability_finding` with `exploitability: demonstrated` is `confirmed`
+- [ ] `coverage_gap` carries only `none`, `monitor`, `investigate` or `escalate` — never `patch`, `migrate` or `rotate-credential`
+- [ ] `intentional_vulnerability` requires `scan.context: "intentional-lab"`, `environment_scope: repository` and `none`/`monitor`/`escalate`
+- [ ] `informational` carries only `none`, `monitor`, `investigate` or `migrate`; `not_applicable` carries only `none`
+- [ ] `origin: inferred` is `potential_vulnerability`, `environment_observation`, `coverage_gap`, `informational` or `not_applicable`
+- [ ] `summary.runtime.runtime_verification_status: verified` requires `observed_runtime.version` and `provenance`; a digest-only image has no `version`
 - [ ] Evidence with `source_type = api` has `url` and `retrieved_at`
 - [ ] `coverage.manifests_parsed + coverage.manifests_failed == coverage.manifests_found`
 - [ ] No CVE number cited without being in the evidence

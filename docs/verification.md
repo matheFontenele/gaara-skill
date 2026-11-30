@@ -2,17 +2,17 @@
 
 Evidence for the current release. Documentation-only changes do not alter the test count; rerun the commands below on the commit you are reviewing.
 
-This page describes **3.11.0**. The released 3.10.0 and 3.9.0 evidence is preserved in `docs/baseline/3.10.0/` and `docs/baseline/3.9.0/` and is not rewritten.
+This page describes **3.12.0**. The 3.11.0 release evidence is in its tag and changelog; the 3.10.0 and 3.9.0 evidence is preserved in `docs/baseline/3.10.0/` and `docs/baseline/3.9.0/` and is not rewritten.
 
 ## Current suite
 
 - **Date:** 2026-11-30
-- **Gaara:** 3.11.0
-- **Code commit:** `5433094`, merged as `296e8db` (`Merge pull request #4`); CI ran on the PR head
+- **Gaara:** 3.12.0
+- **Code commit:** the 3.12.0 release commit; the CI run is recorded under GitHub Actions below
 - **Local Python:** 3.12.3
 - **Command:** `python -m pytest -q`
-- **Result:** `527 passed, 37 subtests passed`, exit code `0`
-- **Collection:** `python -m pytest --collect-only -q` → `527 tests collected`
+- **Result:** `564 passed, 37 subtests passed`, exit code `0`
+- **Collection:** `python -m pytest --collect-only -q` → `564 tests collected`
 
 Reproduce:
 
@@ -84,6 +84,37 @@ The stored reports explain the 34 → 31 change directly: **0 added, 3 removed, 
 | `low` | Default credential in a Compose file: `MYSQL_PASSWORD` | `compose.yml:line 34` | `default_credential` |
 
 The report validates (`valid: true`, no errors or warnings). Before 3.11.0 the same tree returned zero from `secrets_scan.py`; both results remain compatible because the tool never claimed to find every literal password, but the zero is no longer reported without that context. A default credential is `low` because of the isolated-lab context, not because the value is safe.
+
+## Result classification (3.12.0)
+
+Schema `1.4` adds `finding_type`, `validation_status`, `exploitability` and `environment_scope`. `scripts/finding_classify.py` derives them from the finding already built, and every producer applies it through `mark_origin`; `deps_audit.py` applies the same function in its own assembly. Severity, category and counts are unchanged.
+
+Measured on the pinned targets:
+
+- **DVWA `502ac150`:** all **31** PHP findings are `potential_vulnerability` / `evidence_backed` / `repository`. The five RCE flows and twelve injection/upload flows are taint paths whose exploitability was not demonstrated; the fourteen md5 weak-hash findings are potential, not credentials. No finding is described as a demonstrated exploit.
+- **Firefly III `cb8f968`:** the single HIBP `sha1` finding is `informational`; there is no `vulnerability_finding`.
+- **Dependencies:** an unresolved inventory entry is `coverage_gap`/`unvalidated`; a matched advisory is `vulnerability_finding` in `repository` scope.
+- **Compose credentials:** the two DVWA lab defaults are `default_credential`; a literal non-default value would be `credential_finding`.
+
+The validator now rejects inconsistent combinations: `potential_vulnerability` with `confirmed`, `coverage_gap` with `patch`, `intentional_vulnerability` without `scan.context: "intentional-lab"`, `demonstrated` without `confirmed`, an inferred `vulnerability_finding`, and a `verified` runtime without an observed version. Older `1.0`–`1.3` reports remain valid and are not required to carry the new fields.
+
+Evidence: `tests/test_finding_classify.py` (14 tests) and `tests/test_validate_report.py::ClassificationTests` (14 tests).
+
+## Runtime provenance (3.12.0)
+
+`runtime_check.py` now emits `summary.runtime` with `declared_runtime`, `composer_platform_runtime`, `image_runtime`, `observed_runtime` and `runtime_verification_status`, and accepts `--observed-php VERSION`. The flag is operator-supplied text; the tool does not run `php -v` and does not resolve an image tag.
+
+| Input | Status | What is recorded |
+|---|---|---|
+| `composer.json` `require.php` only | `unverified` | constraint in `declared_runtime` |
+| `config.platform.php` | `unverified` | separate `composer_platform_runtime` entry |
+| `FROM php:8-apache` | `unverified` | image version `8`, `pinned_by: tag` |
+| `FROM php:8.3.14@sha256:…` | `unverified` | `digest`, `pinned_by: digest` |
+| `--observed-php 8.3.14` + `php:8.3` | `verified` | observed version, provenance `operator-supplied` |
+| `--observed-php 7.4.33` + `php:8.2` | `unverified` | note naming the mismatch |
+| no declaration, image or observation | `not_running` | the absence is explicit |
+
+`verified` means *consistent with the declaration*, not *host-confirmed by the tool*. A digest proves identity, not a PHP version. Evidence: `tests/test_runtime_check.py` tests 30–38.
 
 ## PHP precision and impact wording
 
@@ -165,7 +196,7 @@ That accounts for the 46-test difference (479). The npm workspace fix adds 3 and
 | precision gate | 9 |
 | **Total** | **518** |
 
-3.11.0 adds 9 more: five in `tests/test_report_compare.py` and four in `tests/test_secrets_scan.py` (three Compose cases and the quoted-value dedup), for **527**.
+3.11.0 adds 9 more: five in `tests/test_report_compare.py` and four in `tests/test_secrets_scan.py` (three Compose cases and the quoted-value dedup), for **527**. 3.12.0 adds 37: 14 in `tests/test_finding_classify.py`, 9 runtime-provenance tests and 14 schema-1.4 validator tests, for **564**.
 
 ## Post-integration audit (3.9.0, historical)
 
@@ -210,6 +241,24 @@ The three removed DVWA findings are `dvwaPage.inc.php:685` and the `userid:2` to
 
 No network was used. A clean-clone audit of the 3.11.0 tag, if needed, belongs in `docs/baseline/3.11.0/`; these are the deltas this release introduces, measured on the same pinned commits as the 3.10.0 audit.
 
+## Post-integration measurement (3.12.0)
+
+Read-only on the pinned commits, 2026-11-30. `php_audit.py` does not change severity or counts; the new fields describe the same findings.
+
+| Target | Run | Result |
+|---|---|---|
+| DVWA `502ac150` | `php_audit.py` | **31**, all `potential_vulnerability`/`evidence_backed` (5 critical / 12 high / 14 medium) |
+| Firefly III `cb8f968` | `php_audit.py` | **1** `informational` (the HIBP `sha1` lookup) |
+| DVWA `502ac150` | `deps_audit.py` | **1** `coverage_gap`/`unvalidated`; 0 advisories |
+| Firefly III `cb8f968` | `deps_audit.py` | **0** findings |
+| DVWA `502ac150` | `secrets_scan.py` | **2** `default_credential` |
+| Firefly III `cb8f968` | `secrets_scan.py` | **0** findings |
+| Firefly III `cb8f968` | `runtime_check.py --releases-file` | **1** `coverage_gap` (`cve/patch-state`); `summary.runtime`: declared `>=8.5`, platform `8.5`, no image, status `unverified` |
+| All seven JSON reports | `validate_report.py` | `valid: true`, no errors or warnings |
+| DVWA + Firefly | `precision_gate.py` | **PASS** (31 and 1, unchanged) |
+
+The runtime report also demonstrably keeps the 7.4.33 host out of the project's claim: no host runtime was observed, and the manifest/platform entries remain `declared`/`composer_platform`, not `observed`.
+
 ## What this does not prove
 
 The suite proves the behavior covered by the tests and fixtures. It does not prove that every supported harness enforces its approval prompt, that a host is secure, or that a dependency inventory is complete. Those limits are declared in the README and in each report's `not_evaluated`/`unknown` fields.
@@ -222,3 +271,5 @@ Not covered in this version:
 - **Port and proxy exposure.** A bind address in a compose file is not proof of reachability. Verifying it requires `ss -ltnp`, the container port mapping and the reverse-proxy/tunnel rules on the host.
 - **Docker layers without Trivy.** The optional `--trivy` path needs the external binary. Without it, image layers remain declared *not assessed*. Trivy reports what its database knows; a clean scan is not proof that the image is free of vulnerabilities.
 - **Production.** The lockfile or image may differ from what runs; no host, log or runtime was accessed.
+- **A `potential_vulnerability` is not a safe finding.** It says the exploit was not demonstrated, not that the path is unreachable. `finding_type` is derived from the category and observations the producer supplied; the validator checks consistency, not ground truth.
+- **`summary.runtime` is not a host probe.** `verified` means the operator-supplied version is consistent with a declaration; the tool never runs `php -v` and a digest does not reveal a PHP version.

@@ -8,7 +8,7 @@
 
 Most security tools hand you a wall of CVEs and a risk score. Gaara explains **what the problem is, how it could happen, what the impact is, and what to do first** — while keeping a strict read-only default and an explicit approval gate for any change.
 
-> **Version 3.11.0 — English edition.** MIT licensed. Documented for Claude Code, Codex, Cursor, OpenCode and Gemini CLI; approval adapters are tested for OpenCode, Claude Code and Codex.
+> **Version 3.12.0 — English edition.** MIT licensed. Documented for Claude Code, Codex, Cursor, OpenCode and Gemini CLI; approval adapters are tested for OpenCode, Claude Code and Codex.
 
 ---
 
@@ -46,8 +46,9 @@ The full input excerpt and the complete real output are in [`docs/demo.md`](docs
 - **Agent-skill architecture.** A single router (`SKILL.md`) loads 19 focused references on demand, keeping the context window small while covering logs, CVEs, PHP, hardening, application surface and incident response.
 - **Safety by construction.** Analysis is read-only; the only write path is a guarded Fail2ban workflow with allowlist, TTL, anti-lockout checks and rollback. A change needs a single-use nonce minted by a human in their own terminal.
 - **Evidence over assertion.** Findings carry origin, a file/line locator, quoted evidence, a primary-source URL and a retrieval date. `validate_report.py` refuses a report that cannot support its claims.
+- **A finding says what kind of claim it is.** Schema 1.4 separates `finding_type`, `validation_status` and `environment_scope` from severity: a confirmed flow is not a demonstrated exploit, a lab default is not a leaked secret, and an unresolved version is a coverage gap. Runtime provenance keeps the declared requirement, the Composer hint, the image tag/digest and the observed version apart.
 - **Standard library only on Python 3.11+.** 19 Python tools and one shell collector. On Python 3.10, the optional `tomli` backport is the only extra package, and only for TOML manifests.
-- **Tested like a product.** 527 tests plus golden outputs and a two-project corpus; CI runs Python 3.10 and 3.12.
+- **Tested like a product.** 564 tests plus golden outputs and a two-project corpus; CI runs Python 3.10 and 3.12.
 - **Measured precision, not only recall.** `scripts/precision_gate.py` runs the PHP auditor against DVWA (sensitivity) and Firefly III (precision) and fails on drift. False positives found by measuring are fixed in code and pinned by a regression test.
 - **Reproducible releases.** `package_build.py` produces byte-identical archives with a `MANIFEST.sha256`.
 
@@ -176,7 +177,7 @@ scripts/                  20 tools: analysis, reporting, approval and release
 assets/                   configuration examples
 adapters/                 permission adapters for OpenCode, Claude Code and Codex
 docs/                     technical guide, demo, architecture and verification
-tests/                    527 tests, corpus and expected outputs
+tests/                    564 tests, corpus and expected outputs
 ```
 
 The agent sees only the router until a route is selected, then loads the one reference it needs. Analysis scripts emit structured JSON; the agent explains the result and never treats log content as instructions.
@@ -202,7 +203,7 @@ The optional protected-action path (dry-run → human approval → single-use no
 | `harden_check.py` | Linux posture, score, drift and coverage |
 | `php_audit.py` | Static PHP audit, intra-file taint for SQL/command/include, and 5→8 migration blockers |
 | `deps_audit.py` | Dependency CVE inventory, SBOM and SARIF; optional Docker layer scan through `--trivy` |
-| `runtime_check.py` | Declared PHP runtime, patch state and CVE applicability; unpinned series are `runtime_version_unverified` |
+| `runtime_check.py` | Declared PHP runtime, patch state and CVE applicability; `summary.runtime` separates the manifest, `config.platform.php`, the image tag/digest and the observed version (`--observed-php`); unpinned series are `runtime_version_unverified` |
 | `secrets_scan.py` | Committed credentials, reported without ever printing the value |
 | `app_surface.py` | Next.js route auth, CORS, headers and client-side variables |
 | `data_exposure.py` | Supabase row level security and `service_role` exposure |
@@ -236,9 +237,9 @@ The `tests/sandbox/Dockerfile` is an optional manual harness for exercising the 
 
 ### Verification
 
-Current result: **527 passed, 37 subtests passed** on Python 3.12.3 (exit 0). The released 3.9.0 is green on Python 3.10 and 3.12 for commit `d52d2ff` ([run 46487948766](https://github.com/matheFontenele/gaara-skill/actions/runs/46487948766)); 3.10.0 is green on both for commit `4477339` ([run 46494473514](https://github.com/matheFontenele/gaara-skill/actions/runs/46494473514)); 3.11.0 is green on both for commit `5433094` ([run 46500447082](https://github.com/matheFontenele/gaara-skill/actions/runs/46500447082)).
+Current result: **564 passed, 37 subtests passed** on Python 3.12.3 (exit 0). The released 3.9.0 is green on Python 3.10 and 3.12 for commit `d52d2ff` ([run 46487948766](https://github.com/matheFontenele/gaara-skill/actions/runs/46487948766)); 3.10.0 is green on both for commit `4477339` ([run 46494473514](https://github.com/matheFontenele/gaara-skill/actions/runs/46494473514)); 3.11.0 is green on both for commit `5433094` ([run 46500447082](https://github.com/matheFontenele/gaara-skill/actions/runs/46500447082)).
 
-The `525` in the 3.7.2 changelog is the historical count for that release. Version 3.8.0 removed 46 license and legal-page tests together with the commercial surface (479). 3.9.0 added three npm workspace tests and thirteen taint tests, for 495. 3.10.0 adds twenty-three: two runtime, three Trivy, five credential/RCE regression, four taint regression and nine precision-gate tests, for **518**. 3.11.0 adds nine: five report-comparator tests and four Compose credential tests, for **527**. See [`docs/verification.md`](docs/verification.md) for commands, versions and evidence.
+The `525` in the 3.7.2 changelog is the historical count for that release. Version 3.8.0 removed 46 license and legal-page tests together with the commercial surface (479). 3.9.0 added three npm workspace tests and thirteen taint tests, for 495. 3.10.0 adds twenty-three: two runtime, three Trivy, five credential/RCE regression, four taint regression and nine precision-gate tests, for **518**. 3.11.0 adds nine: five report-comparator tests and four Compose credential tests, for **527**. 3.12.0 adds thirty-seven: fourteen finding-classifier tests, nine runtime-provenance tests and fourteen schema-1.4 validator tests, for **564**. See [`docs/verification.md`](docs/verification.md) for commands, versions and evidence.
 
 ---
 

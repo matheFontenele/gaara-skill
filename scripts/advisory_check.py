@@ -39,7 +39,7 @@ import log_triage as triage  # noqa: E402
 import validate_report  # noqa: E402
 
 SCHEMA_VERSION = triage.SCHEMA_VERSION
-GAARA_VERSION = "3.11.0"
+GAARA_VERSION = "3.12.0"
 EXCERPT_MAX = triage.EXCERPT_MAX
 SEVERITY_RANK = triage.SEVERITY_RANK
 PLAYBOOK_SCHEMA = "1.0"

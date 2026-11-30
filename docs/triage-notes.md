@@ -107,6 +107,22 @@ Result: **0 added, 3 removed, 0 reclassified, 31 persistent**. The three removed
 
 **Verdict:** the three highs are the false positives fixed in 3.10.0; no real flow disappeared and nothing new appeared. The diff does not by itself prove that the remaining 31 are correct — it proves what changed, which is the question the totals could not answer.
 
+## 8. Flow confirmed is not exploitation confirmed
+
+**Question:** the DVWA `eval` and `exec` flows are real, but the old report did not say whether they were exploited. Severity alone cannot express that distinction.
+
+**Check:** the 3.12.0 report classifies every DVWA PHP finding as `potential_vulnerability`, `validation_status: evidence_backed`, `exploitability: not_assessed`. The evidence is a source-to-sink path quoted with two lines; no request was sent, no command was run, no shell was opened.
+
+**Verdict:** the path is a fact; the exploit is not. A `critical` potential finding is a serious path whose reachability was not demonstrated, which is a different claim from "the host is compromised". `intentional_vulnerability` is not inferred from the DVWA path: it would require `scan.context: "intentional-lab"`, and the validator rejects it otherwise.
+
+## 9. Declared PHP, image tag and observed runtime are different facts
+
+**Question:** Firefly III declares `php >=8.5` and simulates 8.5 in `config.platform.php`; the host has PHP 7.4.33; no Firefly container was running. Which version is "the runtime"?
+
+**Check:** `runtime_check.py` reports them separately. `declared_runtime` holds the manifest constraint; `composer_platform_runtime` holds the Composer resolution hint; `image_runtime` holds the Dockerfile/compose reference and, when present, the digest; `observed_runtime` is null unless the operator passes `--observed-php`. On Firefly the status is `unverified`, not "7.4" and not "8.5".
+
+**Verdict:** the 7.4 on the host is an environment observation, not a vulnerability of a project that is not deployed there. A floating tag such as `php:8-apache` records the series and the lack of pinning; it does not reveal the patch level. `verified` means the observed version is consistent with the declaration, not that the tool queried the host.
+
 ## Counting rules that go with these cases
 
 | Claim | What the number is |

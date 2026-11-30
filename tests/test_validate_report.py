@@ -427,5 +427,122 @@ class ProducerTests(unittest.TestCase):
         self.assertEqual(errors, [])
 
 
+def classified(**overrides):
+    item = finding(
+        finding_type="vulnerability_finding",
+        validation_status="evidence_backed",
+        exploitability="not_assessed",
+        environment_scope="repository",
+    )
+    item.update(overrides)
+    return item
+
+
+class ClassificationTests(unittest.TestCase):
+    """Schema 1.4: type, status and scope cannot contradict each other."""
+
+    def test_schema_1_4_requires_the_classification(self) -> None:
+        errors, _ = vr.validate_report(report(finding(), schema_version="1.4"))
+        self.assertTrue(any("finding_type" in error for error in errors))
+
+    def test_schema_1_4_accepts_a_complete_finding(self) -> None:
+        errors, _ = vr.validate_report(report(classified(), schema_version="1.4"))
+        self.assertEqual(errors, [])
+
+    def test_schema_1_2_without_classification_is_still_valid(self) -> None:
+        errors, _ = vr.validate_report(report(finding(), schema_version="1.2"))
+        self.assertEqual(errors, [])
+
+    def test_potential_cannot_be_confirmed(self) -> None:
+        errors, _ = vr.validate_report(report(classified(
+            finding_type="potential_vulnerability", validation_status="confirmed",
+        ), schema_version="1.4"))
+        self.assertTrue(any("potential_vulnerability cannot be confirmed" in error for error in errors))
+
+    def test_coverage_gap_cannot_patch(self) -> None:
+        errors, _ = vr.validate_report(report(classified(
+            finding_type="coverage_gap", validation_status="unvalidated",
+            recommendation={"action": "patch", "requires_approval": True, "rollback": "x"},
+        ), schema_version="1.4"))
+        self.assertTrue(any("coverage_gap cannot carry action patch" in error for error in errors))
+
+    def test_intentional_requires_the_lab_context(self) -> None:
+        errors, _ = vr.validate_report(report(classified(
+            finding_type="intentional_vulnerability",
+        ), schema_version="1.4"))
+        self.assertTrue(any("intentional-lab" in error for error in errors))
+
+    def test_intentional_is_valid_with_the_lab_context(self) -> None:
+        payload = report(classified(
+            finding_type="intentional_vulnerability",
+            recommendation={"action": "escalate", "requires_approval": False},
+        ), schema_version="1.4")
+        payload["scan"]["context"] = "intentional-lab"
+        errors, _ = vr.validate_report(payload)
+        self.assertEqual(errors, [])
+
+    def test_demonstrated_requires_confirmation(self) -> None:
+        errors, _ = vr.validate_report(report(classified(
+            exploitability="demonstrated",
+        ), schema_version="1.4"))
+        self.assertTrue(any("demonstrated exploitability" in error for error in errors))
+
+    def test_inferred_cannot_be_a_vulnerability_finding(self) -> None:
+        errors, _ = vr.validate_report(report(classified(
+            origin="inferred", finding_type="vulnerability_finding",
+        ), schema_version="1.4"))
+        self.assertTrue(any("inferred finding cannot be" in error for error in errors))
+
+    def test_informational_may_investigate(self) -> None:
+        errors, _ = vr.validate_report(report(classified(
+            finding_type="informational", category="posture/secrets",
+        ), schema_version="1.4"))
+        self.assertEqual(errors, [])
+
+    def test_not_applicable_requires_action_none(self) -> None:
+        errors, _ = vr.validate_report(report(classified(
+            finding_type="not_applicable",
+        ), schema_version="1.4"))
+        self.assertTrue(any("not_applicable must use action none" in error for error in errors))
+
+    def test_runtime_verified_requires_an_observed_runtime(self) -> None:
+        payload = report(classified(), schema_version="1.4")
+        payload["summary"]["runtime"] = {
+            "declared_runtime": [], "composer_platform_runtime": [], "image_runtime": [],
+            "observed_runtime": None, "runtime_verification_status": "verified",
+        }
+        errors, _ = vr.validate_report(payload)
+        self.assertTrue(any("verified requires observed_runtime" in error for error in errors))
+
+    def test_runtime_digest_only_image_must_not_claim_a_version(self) -> None:
+        payload = report(classified(), schema_version="1.4")
+        payload["summary"]["runtime"] = {
+            "declared_runtime": [], "composer_platform_runtime": [],
+            "image_runtime": [{"reference": "php@sha256:abc", "tag": None, "version": "8.3",
+                               "version_basis": "tag", "digest": "sha256:abc",
+                               "pinned": True, "pinned_by": "digest"}],
+            "observed_runtime": None, "runtime_verification_status": "unverified",
+        }
+        errors, _ = vr.validate_report(payload)
+        self.assertTrue(any("digest-only image must not claim a version" in error for error in errors))
+
+    def test_runtime_block_is_valid(self) -> None:
+        payload = report(classified(), schema_version="1.4")
+        payload["summary"]["runtime"] = {
+            "declared_runtime": [{"version": "^8.4", "source": "composer.json", "line": 2,
+                                  "locator": "require.php", "scope": "constraint",
+                                  "confidence": "low", "pinned": False}],
+            "composer_platform_runtime": [],
+            "image_runtime": [{"reference": "php:8-apache", "tag": "8-apache", "version": "8",
+                               "version_basis": "tag", "digest": None, "source": "Dockerfile",
+                               "line": 1, "pinned": False, "pinned_by": "tag"}],
+            "observed_runtime": {"version": "8.3.14", "source": "--observed-php",
+                                 "provenance": "operator-supplied"},
+            "runtime_verification_status": "verified",
+        }
+        errors, _ = vr.validate_report(payload)
+        self.assertEqual(errors, [])
+
+
 if __name__ == "__main__":
     unittest.main()

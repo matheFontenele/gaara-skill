@@ -46,12 +46,29 @@ from urllib.parse import urlparse
 VERSION = "1.0.0"
 MAX_INPUT_BYTES = 64 * 1024 * 1024
 
-SCHEMA_VERSIONS = {"1.0", "1.1", "1.2", "1.3"}
+SCHEMA_VERSIONS = {"1.0", "1.1", "1.2", "1.3", "1.4"}
 SEVERITIES = ("critical", "high", "medium", "low")
 CONFIDENCES = ("high", "medium", "low")
 ORIGINS_12 = ("script", "inferred")
 ORIGINS = ("script", "agent-confirmed", "inferred")
 COUNTED = {"script", "agent-confirmed"}
+# Duplicated deliberately, like CLOSED_CATEGORIES: the validator must not
+# inherit a producer's classification mistake.
+FINDING_TYPES = {
+    "vulnerability_finding", "potential_vulnerability", "environment_observation",
+    "credential_finding", "default_credential", "informational",
+    "intentional_vulnerability", "coverage_gap", "not_applicable",
+}
+VALIDATION_STATUSES = {"unvalidated", "evidence_backed", "confirmed"}
+EXPLOITABILITIES = {"not_assessed", "plausible", "constrained", "demonstrated"}
+ENVIRONMENT_SCOPES = {
+    "repository", "declared_deployment", "container_image",
+    "deployed_host", "runtime_process", "agent_runtime", "unknown",
+}
+RUNTIME_STATUSES = {"verified", "unverified", "not_running"}
+COVERAGE_ACTIONS = {"none", "monitor", "investigate", "escalate"}
+INFORMATIONAL_ACTIONS = {"none", "monitor", "investigate", "migrate"}
+LAB_ACTIONS = {"none", "monitor", "escalate"}
 SOURCE_TYPES = {"log", "code", "command", "api", "advisory"}
 CODE_TYPES = {"code", "command"}
 # `34`, `line 34`, `lines 34-51`, `config/app.php:34`: the number is what makes
@@ -317,7 +334,8 @@ def check_agent_evidence(finding: dict[str, Any], label: str, errors: list[str])
 
 
 def validate_finding(finding: Any, position: int, *, require_origin: bool,
-                     allowed_origins: Sequence[str],
+                     allowed_origins: Sequence[str], schema_version: str,
+                     scan_context: str | None,
                      seen: set[str], errors: list[str], warnings: list[str]) -> str | None:
     if not isinstance(finding, dict):
         errors.append(f"finding #{position}: not an object")
@@ -411,6 +429,50 @@ def validate_finding(finding: Any, position: int, *, require_origin: bool,
     if origin == "inferred" and action not in NO_APPROVAL:
         errors.append(f"{label}: inferred finding cannot carry an action that changes the system")
 
+    finding_type = text(finding.get("finding_type")).strip().lower()
+    validation_status = text(finding.get("validation_status")).strip().lower()
+    exploitability = text(finding.get("exploitability")).strip().lower()
+    environment_scope = text(finding.get("environment_scope")).strip().lower()
+    if schema_version == "1.4":
+        if finding_type not in FINDING_TYPES:
+            errors.append(f"{label}: missing or invalid finding_type (schema 1.4)")
+        if validation_status not in VALIDATION_STATUSES:
+            errors.append(f"{label}: missing or invalid validation_status (schema 1.4)")
+        if environment_scope not in ENVIRONMENT_SCOPES:
+            errors.append(f"{label}: missing or invalid environment_scope (schema 1.4)")
+    else:
+        if finding_type and finding_type not in FINDING_TYPES:
+            errors.append(f"{label}: invalid finding_type ({finding_type})")
+        if validation_status and validation_status not in VALIDATION_STATUSES:
+            errors.append(f"{label}: invalid validation_status ({validation_status})")
+        if environment_scope and environment_scope not in ENVIRONMENT_SCOPES:
+            errors.append(f"{label}: invalid environment_scope ({environment_scope})")
+    if exploitability and exploitability not in EXPLOITABILITIES:
+        errors.append(f"{label}: invalid exploitability ({exploitability})")
+    if finding_type:
+        if finding_type == "potential_vulnerability" and validation_status == "confirmed":
+            errors.append(f"{label}: potential_vulnerability cannot be confirmed")
+        if finding_type == "coverage_gap" and action and action not in COVERAGE_ACTIONS:
+            errors.append(f"{label}: coverage_gap cannot carry action {action}")
+        if finding_type == "vulnerability_finding" and exploitability == "demonstrated" \
+                and validation_status != "confirmed":
+            errors.append(f"{label}: demonstrated exploitability requires validation_status confirmed")
+        if finding_type == "intentional_vulnerability":
+            if scan_context != "intentional-lab":
+                errors.append(f"{label}: intentional_vulnerability requires scan.context intentional-lab")
+            if environment_scope and environment_scope != "repository":
+                errors.append(f"{label}: intentional_vulnerability must stay in repository scope")
+            if action and action not in LAB_ACTIONS:
+                errors.append(f"{label}: intentional_vulnerability cannot carry action {action}")
+        if finding_type in {"informational", "not_applicable"} and action and action not in INFORMATIONAL_ACTIONS:
+            errors.append(f"{label}: {finding_type} cannot carry action {action}")
+        if finding_type == "not_applicable" and action and action != "none":
+            errors.append(f"{label}: not_applicable must use action none")
+        if origin == "inferred" and finding_type not in {
+                "potential_vulnerability", "environment_observation",
+                "coverage_gap", "informational", "not_applicable"}:
+            errors.append(f"{label}: inferred finding cannot be {finding_type}")
+
     unbacked = narrative_tokens(finding) - backed_tokens(finding)
     for token_id in sorted(unbacked):
         errors.append(f"{label}: {token_id} cited without evidence reference")
@@ -427,8 +489,8 @@ def validate_report(report: Any, code_root: Path | None = None) -> tuple[list[st
     schema_version = text(report.get("schema_version")).strip()
     if schema_version not in SCHEMA_VERSIONS:
         errors.append(f"unsupported schema_version ({schema_version or 'empty'})")
-    require_origin = schema_version in {"1.2", "1.3"}
-    allowed_origins = ORIGINS if schema_version == "1.3" else ORIGINS_12
+    require_origin = schema_version in {"1.2", "1.3", "1.4"}
+    allowed_origins = ORIGINS if schema_version in {"1.3", "1.4"} else ORIGINS_12
     if schema_version in {"1.0", "1.1"}:
         warnings.append("schema before 1.2: finding origin is not declared")
 
@@ -447,6 +509,7 @@ def validate_report(report: Any, code_root: Path | None = None) -> tuple[list[st
         if not isinstance(scan.get("limits"), dict):
             errors.append("scan.limits is not an object")
 
+    scan_context = text(scan.get("context")).strip().lower() or None
     findings = report.get("findings")
     if not isinstance(findings, list):
         errors.append("findings is not a list")
@@ -459,7 +522,8 @@ def validate_report(report: Any, code_root: Path | None = None) -> tuple[list[st
     unverified_quotes = 0
     for position, finding in enumerate(findings, 1):
         validate_finding(finding, position, require_origin=require_origin,
-                         allowed_origins=allowed_origins,
+                         allowed_origins=allowed_origins, schema_version=schema_version,
+                         scan_context=scan_context,
                          seen=seen, errors=errors, warnings=warnings)
         if not isinstance(finding, dict):
             continue
@@ -555,6 +619,39 @@ def validate_report(report: Any, code_root: Path | None = None) -> tuple[list[st
 
         if not isinstance(summary.get("not_observed"), list):
             warnings.append("summary.not_observed is not a list")
+
+        runtime = summary.get("runtime")
+        if runtime is not None:
+            if not isinstance(runtime, dict):
+                errors.append("summary.runtime is not an object")
+            else:
+                for key in ("declared_runtime", "composer_platform_runtime", "image_runtime"):
+                    if key in runtime and not isinstance(runtime[key], list):
+                        errors.append(f"summary.runtime.{key} is not a list")
+                status = text(runtime.get("runtime_verification_status")).strip().lower()
+                if status not in RUNTIME_STATUSES:
+                    errors.append(f"summary.runtime invalid status ({status or 'empty'})")
+                observed = runtime.get("observed_runtime")
+                if status == "verified":
+                    if not isinstance(observed, dict) \
+                            or not text(observed.get("version")).strip() \
+                            or not text(observed.get("provenance")).strip():
+                        errors.append(
+                            "summary.runtime verified requires observed_runtime.version and provenance")
+                for image in runtime.get("image_runtime") or []:
+                    if not isinstance(image, dict):
+                        errors.append("summary.runtime.image_runtime item is not an object")
+                        continue
+                    version = text(image.get("version")).strip()
+                    basis = text(image.get("version_basis")).strip().lower()
+                    digest = text(image.get("digest")).strip()
+                    tag = text(image.get("tag")).strip()
+                    if version and basis != "tag":
+                        errors.append("summary.runtime image version requires version_basis tag")
+                    if not version and basis:
+                        errors.append("summary.runtime image version_basis without a version")
+                    if digest and not tag and version:
+                        errors.append("summary.runtime digest-only image must not claim a version")
 
     if inferred_total:
         warnings.append(
