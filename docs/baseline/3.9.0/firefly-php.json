@@ -1,0 +1,295 @@
+{
+  "schema_version": "1.2",
+  "scan": {
+    "id": "gaara-20261130-f200",
+    "tool": "php_audit",
+    "host": "firefly-final",
+    "started_at": "2026-11-30T12:00:00Z",
+    "finished_at": "2026-11-30T12:00:00Z",
+    "window": {
+      "from": "2026-11-30T12:00:00Z",
+      "to": "2026-11-30T12:00:00Z"
+    },
+    "sources": [
+      "/tmp/firefly-public-check"
+    ],
+    "limits": {
+      "bytes_read": 8584727,
+      "lines_read": 215406,
+      "files_scanned": 1755,
+      "files_skipped": 0,
+      "truncated": false,
+      "max_file_bytes": 2097152,
+      "php_files": 1749,
+      "config_files": 6
+    },
+    "artifacts": [
+      {
+        "path": "/tmp/firefly-public-check/.ci/.env.ci",
+        "sha256": "a79843105cce94de4b4ff0f2ada924dc6035e67832e496b063f1e300c96a131e",
+        "bytes": "12654",
+        "mtime": "2026-11-30T16:10:29Z"
+      },
+      {
+        "path": "/tmp/firefly-public-check/.env.example",
+        "sha256": "cfc0f2cefbd4696a0644f88289b7f7bdecb5ba8ee4fceca6fe4dde8781bb230b",
+        "bytes": "11098",
+        "mtime": "2026-11-30T16:10:29Z"
+      },
+      {
+        "path": "/tmp/firefly-public-check/.env.testing",
+        "sha256": "08627526b1fcbb74e514056a27547d4940fdd0c94deb9b777838d2774aabc55f",
+        "bytes": "559",
+        "mtime": "2026-11-30T16:10:29Z"
+      },
+      {
+        "path": "/tmp/firefly-public-check/app/Services/Password/PwndVerifierV2.php",
+        "sha256": "9bf0949956abce094b365ec1eb7d78c2a3e16d19cbe2bc960fba2b6ad3972192",
+        "bytes": "2618",
+        "mtime": "2026-11-30T16:10:29Z"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "id": "F-001",
+      "title": "Literal credential in the tracked environment file: ADLDAP_PASSWORD_SYNC",
+      "category": "posture/secrets",
+      "severity": "high",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source": "/tmp/firefly-public-check/.ci/.env.ci",
+          "locator": "line 225",
+          "excerpt": "ADLDAP_PASSWORD_SYNC=[REDACTED]",
+          "redacted": true,
+          "source_type": "code"
+        }
+      ],
+      "impact": "Credential committed to the repository; anyone with read access to the repository, its history or any clone can use it.",
+      "recommendation": {
+        "action": "rotate-credential",
+        "requires_approval": true,
+        "rollback": "Keep the old credential active until the new one is validated; revoke the new one if the integration fails."
+      },
+      "false_positive_notes": "The value may be an unrecognized placeholder.",
+      "not_observed": [
+        "the value was not tested against the service",
+        "the value stays in the commit history unless that history is rewritten"
+      ],
+      "observations": {
+        "name": "ADLDAP_PASSWORD_SYNC",
+        "occurrences": 1,
+        "tracked": true
+      },
+      "origin": "script"
+    },
+    {
+      "id": "F-002",
+      "title": "Literal credential in the tracked environment file: APP_KEY",
+      "category": "posture/secrets",
+      "severity": "high",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source": "/tmp/firefly-public-check/.ci/.env.ci",
+          "locator": "line 16",
+          "excerpt": "APP_KEY=[REDACTED]",
+          "redacted": true,
+          "source_type": "code"
+        }
+      ],
+      "impact": "Credential committed to the repository; anyone with read access to the repository, its history or any clone can use it.",
+      "recommendation": {
+        "action": "rotate-credential",
+        "requires_approval": true,
+        "rollback": "Keep the old credential active until the new one is validated; revoke the new one if the integration fails."
+      },
+      "false_positive_notes": "The value may be an unrecognized placeholder.",
+      "not_observed": [
+        "the value was not tested against the service",
+        "the value stays in the commit history unless that history is rewritten"
+      ],
+      "observations": {
+        "name": "APP_KEY",
+        "occurrences": 1,
+        "tracked": true
+      },
+      "origin": "script"
+    },
+    {
+      "id": "F-003",
+      "title": "Literal credential in the tracked environment file: APP_KEY",
+      "category": "posture/secrets",
+      "severity": "high",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source": "/tmp/firefly-public-check/.env.example",
+          "locator": "line 27",
+          "excerpt": "APP_KEY=[REDACTED]",
+          "redacted": true,
+          "source_type": "code"
+        }
+      ],
+      "impact": "Credential committed to the repository; anyone with read access to the repository, its history or any clone can use it.",
+      "recommendation": {
+        "action": "rotate-credential",
+        "requires_approval": true,
+        "rollback": "Keep the old credential active until the new one is validated; revoke the new one if the integration fails."
+      },
+      "false_positive_notes": "The value may be an unrecognized placeholder.",
+      "not_observed": [
+        "the value was not tested against the service",
+        "the value stays in the commit history unless that history is rewritten"
+      ],
+      "observations": {
+        "name": "APP_KEY",
+        "occurrences": 1,
+        "tracked": true
+      },
+      "origin": "script"
+    },
+    {
+      "id": "F-004",
+      "title": "Literal credential in the tracked environment file: DB_PASSWORD",
+      "category": "posture/secrets",
+      "severity": "high",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source": "/tmp/firefly-public-check/.env.example",
+          "locator": "line 99",
+          "excerpt": "DB_PASSWORD=[REDACTED]",
+          "redacted": true,
+          "source_type": "code"
+        }
+      ],
+      "impact": "Credential committed to the repository; anyone with read access to the repository, its history or any clone can use it.",
+      "recommendation": {
+        "action": "rotate-credential",
+        "requires_approval": true,
+        "rollback": "Keep the old credential active until the new one is validated; revoke the new one if the integration fails."
+      },
+      "false_positive_notes": "The value may be an unrecognized placeholder.",
+      "not_observed": [
+        "the value was not tested against the service",
+        "the value stays in the commit history unless that history is rewritten"
+      ],
+      "observations": {
+        "name": "DB_PASSWORD",
+        "occurrences": 1,
+        "tracked": true
+      },
+      "origin": "script"
+    },
+    {
+      "id": "F-005",
+      "title": "Literal credential in the tracked environment file: APP_KEY",
+      "category": "posture/secrets",
+      "severity": "high",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source": "/tmp/firefly-public-check/.env.testing",
+          "locator": "line 4",
+          "excerpt": "APP_KEY=[REDACTED]",
+          "redacted": true,
+          "source_type": "code"
+        }
+      ],
+      "impact": "Credential committed to the repository; anyone with read access to the repository, its history or any clone can use it.",
+      "recommendation": {
+        "action": "rotate-credential",
+        "requires_approval": true,
+        "rollback": "Keep the old credential active until the new one is validated; revoke the new one if the integration fails."
+      },
+      "false_positive_notes": "The value may be an unrecognized placeholder.",
+      "not_observed": [
+        "the value was not tested against the service",
+        "the value stays in the commit history unless that history is rewritten"
+      ],
+      "observations": {
+        "name": "APP_KEY",
+        "occurrences": 1,
+        "tracked": true
+      },
+      "origin": "script"
+    },
+    {
+      "id": "F-006",
+      "title": "Fast hash used on a password: sha1",
+      "category": "posture/secrets",
+      "severity": "medium",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source": "/tmp/firefly-public-check/app/Services/Password/PwndVerifierV2.php",
+          "locator": "line 45",
+          "excerpt": "        $hash   = sha1($password);",
+          "redacted": true,
+          "source_type": "code"
+        }
+      ],
+      "impact": "Fast hash without an adequate salt; leaked passwords can be cracked quickly. Prefer password_hash/password_verify.",
+      "recommendation": {
+        "action": "investigate",
+        "requires_approval": false
+      },
+      "false_positive_notes": "Confirm the context: a fast hash is correct when it is a lookup, not storage (HIBP k-anonymity, a cache key, an ETag, a checksum). Also check whether the digested value is written to a log at debug level.",
+      "not_observed": [
+        "the storage and the password policy were not assessed"
+      ],
+      "observations": {
+        "algorithm": "sha1",
+        "variable": "password",
+        "occurrences": 1
+      },
+      "origin": "script"
+    }
+  ],
+  "summary": {
+    "verdict": "attention",
+    "counts": {
+      "critical": 0,
+      "high": 5,
+      "medium": 1,
+      "low": 0
+    },
+    "security_counts": {
+      "critical": 0,
+      "high": 5,
+      "medium": 1,
+      "low": 0
+    },
+    "migration_work": {
+      "occurrences": 0,
+      "files": 0,
+      "symbols": {}
+    },
+    "correlations": [
+      {
+        "key": "/tmp/firefly-public-check/.ci/.env.ci",
+        "findings": [
+          "F-001",
+          "F-002"
+        ],
+        "note": "2 findings in the same file"
+      },
+      {
+        "key": "/tmp/firefly-public-check/.env.example",
+        "findings": [
+          "F-003",
+          "F-004"
+        ],
+        "note": "2 findings in the same file"
+      }
+    ],
+    "not_observed": [
+      "lexical and pattern analysis: it does not run the code or follow flow between files",
+      "it does not assess business logic, access control, server configuration or transitive dependencies",
+      "vendor/ and node_modules were ignored; use --include-vendor to audit installed dependencies",
+      "effective runtime version not confirmed; run php -i / php-fpm -i on the server, and runtime_check.py for the declared version and its CVEs"
+    ]
+  }
+}

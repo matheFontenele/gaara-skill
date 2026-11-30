@@ -501,7 +501,7 @@ docker build -f tests/sandbox/Dockerfile -t gaara-sandbox .
 docker run --rm --network none gaara-sandbox
 ```
 
-The suite has **479 tests** covering log triage/redaction, incident response, PHP auditing, dependencies, committed secrets, application surface, database exposure, a two-project Next.js corpus, developer-audience rendering, Fail2ban, the approval nonce, the environment doctor and its harness rules, hardening, assessment reports, report validation and saved reports. The sandbox uses `python:3.12-slim`, with no real Fail2ban and no access to the host. Commands, Python version and the current CI run are recorded in [`verification.md`](verification.md).
+The suite has **495 tests** covering log triage/redaction, incident response, PHP auditing, dependencies, committed secrets, application surface, database exposure, a two-project Next.js corpus, developer-audience rendering, Fail2ban, the approval nonce, the environment doctor and its harness rules, hardening, assessment reports, report validation and saved reports. The sandbox uses `python:3.12-slim`, with no real Fail2ban and no access to the host. Commands, Python version and the current CI run are recorded in [`verification.md`](verification.md).
 
 Hermes smoke test, after installation:
 

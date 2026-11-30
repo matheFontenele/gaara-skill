@@ -5,8 +5,8 @@ Evidence for the current release. Documentation-only changes do not alter the te
 ## Current suite
 
 - **Date:** 2026-11-30
-- **Gaara:** 3.9.0 (pre-release)
-- **Code commits:** `6c86297` (npm workspace) and `747d43f` (taint), both on `main`
+- **Gaara:** 3.9.0
+- **Code commit:** `d52d2ff` (`chore: release 3.9.0`), which contains `6c86297` (npm workspace) and `0729a75` (taint)
 - **Local Python:** 3.12.3
 - **Command:** `python -m pytest -q`
 - **Result:** `495 passed, 37 subtests passed`, exit code `0`
@@ -31,10 +31,12 @@ python -m pip install tomli
 
 ## GitHub Actions
 
-- **Run:** [46484379066](https://github.com/matheFontenele/gaara-skill/actions/runs/46484379066) (PR #2)
-- **Commit:** `463803d`
+- **Run:** [46487948766](https://github.com/matheFontenele/gaara-skill/actions/runs/46487948766) (`main`)
+- **Commit:** `d52d2ff`
 - **Result:** green
 - **Jobs:** `test (3.10)` and `test (3.12)`
+
+The same workflow passed on the two merge commits (`46df8aa` for PR #1, `140e8f8` for PR #2).
 
 The run covers `8825b20`, the head of `feat/php-taint-analysis` when the PR was opened. The code under test is `747d43f`; the second commit only adds documentation and the 3.8.0 baseline, so the test count is unchanged.
 
@@ -78,6 +80,20 @@ The `525` in the 3.7.2 changelog was the count for that release. Version 3.8.0 r
 - the license-specific cases in `tests/test_package_build.py`.
 
 That accounts for the 46-test difference (479). The npm workspace fix adds 3 tests in `tests/test_deps_audit_npm.py` and the taint pass adds 13 in `tests/test_php_audit_taint.py`, for **495**.
+
+## Post-integration audit
+
+The release was audited from a clean clone of `main` at `d52d2ff`, not from a development tree. The reports, the commands and the caveats are in `docs/baseline/3.9.0/`.
+
+| Target | Run | Result |
+|---|---|---|
+| DVWA `502ac150` | `php_audit.py` | 34 = 5 / 15 / 14 / 0; 169 PHP + 2 config, 12,965 lines |
+| DVWA `502ac150` | `deps_audit.py --online` | 6 dependencies, 0 advisories |
+| Firefly III `cb8f968` | `deps_audit.py` offline | 229 entries / 211 unique, unpinned 0, workspace 33 |
+| Firefly III `cb8f968` | `deps_audit.py --online --refresh` | 229 queried, 0 advisories, OSV and KEV retrieved 2026-11-30 |
+| Firefly III `cb8f968` | `php_audit.py` | 6 = 5 high + 1 medium, 0 in `code/injection` or `code/rce` |
+
+All seven JSON reports validate with no errors or warnings. The six Firefly findings and the limits of the claim are stated in `docs/baseline/3.9.0/README.md`.
 
 ## What this does not prove
 

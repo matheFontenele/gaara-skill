@@ -8,7 +8,7 @@
 
 Most security tools hand you a wall of CVEs and a risk score. Gaara explains **what the problem is, how it could happen, what the impact is, and what to do first** — while keeping a strict read-only default and an explicit approval gate for any change.
 
-> **Version 3.8.0 — English edition.** MIT licensed. Documented for Claude Code, Codex, Cursor, OpenCode and Gemini CLI; approval adapters are tested for OpenCode, Claude Code and Codex.
+> **Version 3.9.0 — English edition.** MIT licensed. Documented for Claude Code, Codex, Cursor, OpenCode and Gemini CLI; approval adapters are tested for OpenCode, Claude Code and Codex.
 
 ---
 
@@ -47,7 +47,7 @@ The full input excerpt and the complete real output are in [`docs/demo.md`](docs
 - **Safety by construction.** Analysis is read-only; the only write path is a guarded Fail2ban workflow with allowlist, TTL, anti-lockout checks and rollback. A change needs a single-use nonce minted by a human in their own terminal.
 - **Evidence over assertion.** Findings carry origin, a file/line locator, quoted evidence, a primary-source URL and a retrieval date. `validate_report.py` refuses a report that cannot support its claims.
 - **Standard library only on Python 3.11+.** 17 Python tools and one shell collector. On Python 3.10, the optional `tomli` backport is the only extra package, and only for TOML manifests.
-- **Tested like a product.** 479 tests plus golden outputs and a two-project corpus; CI runs Python 3.10 and 3.12.
+- **Tested like a product.** 495 tests plus golden outputs and a two-project corpus; CI runs Python 3.10 and 3.12.
 - **Reproducible releases.** `package_build.py` produces byte-identical archives with a `MANIFEST.sha256`.
 
 ---
@@ -175,7 +175,7 @@ scripts/                  18 tools: analysis, reporting, approval and release
 assets/                   configuration examples
 adapters/                 permission adapters for OpenCode, Claude Code and Codex
 docs/                     technical guide, demo, architecture and verification
-tests/                    479 tests, corpus and expected outputs
+tests/                    495 tests, corpus and expected outputs
 ```
 
 The agent sees only the router until a route is selected, then loads the one reference it needs. Analysis scripts emit structured JSON; the agent explains the result and never treats log content as instructions.
@@ -232,9 +232,9 @@ The `tests/sandbox/Dockerfile` is an optional manual harness for exercising the 
 
 ### Verification
 
-Current result: **479 passed, 37 subtests passed** on Python 3.12.3 (exit 0). GitHub Actions is green on Python 3.10 and 3.12 for commit `9662f9b` ([run 46445222343](https://github.com/matheFontenele/gaara-skill/actions/runs/46445222343)).
+Current result: **495 passed, 37 subtests passed** on Python 3.12.3 (exit 0). GitHub Actions is green on Python 3.10 and 3.12 for commit `d52d2ff` ([run 46487948766](https://github.com/matheFontenele/gaara-skill/actions/runs/46487948766)).
 
-The `525` in the 3.7.2 changelog is the historical count for that release. Version 3.8.0 removed 46 license and legal-page tests together with the commercial surface; the current count is 479. See [`docs/verification.md`](docs/verification.md) for commands, versions and evidence.
+The `525` in the 3.7.2 changelog is the historical count for that release. Version 3.8.0 removed 46 license and legal-page tests together with the commercial surface (479); 3.9.0 adds three npm workspace tests and thirteen taint tests, for 495. See [`docs/verification.md`](docs/verification.md) for commands, versions and evidence.
 
 ---
 

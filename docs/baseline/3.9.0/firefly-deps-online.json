@@ -1,0 +1,2444 @@
+{
+  "schema_version": "1.2",
+  "scan": {
+    "id": "gaara-20261130-a568",
+    "tool": "deps_audit",
+    "project": "firefly-public-check",
+    "target_commit": "cb8f968da72ac11d177986ca8d7028b66fcb209e",
+    "host": "matheus-ThinkCentre-M700",
+    "started_at": "2026-11-30T18:47:49Z",
+    "finished_at": "2026-11-30T18:47:49Z",
+    "window": {
+      "from": "2026-11-30T18:47:49Z",
+      "to": "2026-11-30T18:47:49Z"
+    },
+    "sources": [
+      "/tmp/firefly-public-check/composer.json",
+      "/tmp/firefly-public-check/composer.lock",
+      "/tmp/firefly-public-check/package-lock.json",
+      "/tmp/firefly-public-check/package.json",
+      "/tmp/firefly-public-check/.ci/php-cs-fixer/composer.json",
+      "/tmp/firefly-public-check/.ci/php-cs-fixer/composer.lock",
+      "/tmp/firefly-public-check/.ci/phpmd/composer.json",
+      "/tmp/firefly-public-check/.ci/phpmd/composer.lock",
+      "/tmp/firefly-public-check/resources/assets/v3/package.json"
+    ],
+    "limits": {
+      "bytes_read": 846574,
+      "truncated": false,
+      "manifests_visited": 9,
+      "max_findings": 200,
+      "include_dev": false,
+      "include_examples": false,
+      "include_tests": false,
+      "since": null,
+      "online": true
+    }
+  },
+  "findings": [],
+  "summary": {
+    "verdict": "stable",
+    "counts": {
+      "critical": 0,
+      "high": 0,
+      "medium": 0,
+      "low": 0
+    },
+    "listing": {
+      "total": 0,
+      "shown": 0,
+      "truncated": false
+    },
+    "correlations": [],
+    "not_observed": [
+      "no advisory returned by the sources queried; this does not prove the absence of a flaw"
+    ],
+    "coverage": {
+      "manifests_found": 9,
+      "manifests_parsed": 9,
+      "manifests_failed": 0,
+      "dependencies": 229,
+      "dependencies_unique": 211,
+      "dependencies_unique_by_ecosystem": {
+        "npm": 59,
+        "packagist": 152
+      },
+      "dependencies_unpinned": 0,
+      "dependencies_resolved_by_workspace_lock": 33,
+      "dependencies_dev_excluded": 292,
+      "manifests_skipped_examples": 0,
+      "manifests_skipped_tests": 0,
+      "docker_images": 0,
+      "inventory": [
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "@alpinejs/csp",
+          "version": "3.17.5",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "@babel/runtime",
+          "version": "7.29.16",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "@fontsource/roboto",
+          "version": "5.3.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "@full-ui/headless-calendar",
+          "version": "7.1.5",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "@fullcalendar/core",
+          "version": "7.1.5",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "@kurkle/color",
+          "version": "0.6.6",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "@popperjs/core",
+          "version": "2.11.8",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "@vue/reactivity",
+          "version": "3.5.46",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "@vue/shared",
+          "version": "3.5.46",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "admin-lte",
+          "version": "4.10.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "agent-base",
+          "version": "6.0.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "asynckit",
+          "version": "0.4.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "atomico",
+          "version": "1.79.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "axios",
+          "version": "1.21.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "bootstrap",
+          "version": "5.3.9",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "bootstrap-icons",
+          "version": "1.13.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "bootstrap5-autocomplete",
+          "version": "1.1.42",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "bootstrap5-tags",
+          "version": "1.7.17",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "call-bind-apply-helpers",
+          "version": "1.0.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "cally",
+          "version": "0.9.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "chart.js",
+          "version": "4.6.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "chartjs-chart-sankey",
+          "version": "0.24.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "chartjs-plugin-annotation",
+          "version": "3.1.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "combined-stream",
+          "version": "1.0.8",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "date-fns",
+          "version": "4.4.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "debug",
+          "version": "4.4.3",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "delayed-stream",
+          "version": "1.0.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "dunder-proto",
+          "version": "1.0.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "es-define-property",
+          "version": "1.0.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "es-errors",
+          "version": "1.3.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "es-object-atoms",
+          "version": "1.1.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "es-set-tostringtag",
+          "version": "2.1.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "follow-redirects",
+          "version": "1.16.3",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "form-data",
+          "version": "4.0.6",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "fullcalendar",
+          "version": "7.1.5",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "function-bind",
+          "version": "1.1.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "get-intrinsic",
+          "version": "1.3.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "get-proto",
+          "version": "1.0.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "gopd",
+          "version": "1.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "has-symbols",
+          "version": "1.1.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "has-tostringtag",
+          "version": "1.0.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "hasown",
+          "version": "2.0.4",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "https-proxy-agent",
+          "version": "5.0.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "i18next",
+          "version": "27.2.10",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "i18next-chained-backend",
+          "version": "5.1.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "i18next-http-backend",
+          "version": "4.1.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "i18next-localstorage-backend",
+          "version": "4.3.3",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "leaflet",
+          "version": "1.9.4",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "math-intrinsics",
+          "version": "1.1.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "mime-db",
+          "version": "1.52.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "mime-types",
+          "version": "2.1.35",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "ms",
+          "version": "2.1.3",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "preact",
+          "version": "10.29.8",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "proxy-from-env",
+          "version": "2.1.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "shepherd.js",
+          "version": "16.0.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "store",
+          "version": "2.0.12",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "temporal-polyfill",
+          "version": "1.0.8",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "temporal-spec",
+          "version": "1.0.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "npm",
+          "name": "temporal-utils",
+          "version": "1.0.4",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "package-lock.json"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "bacon/bacon-qr-code",
+          "version": "3.1.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "beberlei/assert",
+          "version": "3.3.4",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "brick/math",
+          "version": "1.0.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "carbonphp/carbon-doctrine-types",
+          "version": "3.2.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "clue/ndjson-react",
+          "version": "1.3.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "clue/stream-filter",
+          "version": "1.7.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "composer/pcre",
+          "version": "3.4.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "composer/semver",
+          "version": "3.6.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "composer/xdebug-handler",
+          "version": "3.1.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "dasprid/enum",
+          "version": "1.0.7",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "defuse/php-encryption",
+          "version": "2.4.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "dflydev/dot-access-data",
+          "version": "3.0.3",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "diglactic/laravel-breadcrumbs",
+          "version": "10.1.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "doctrine/inflector",
+          "version": "2.1.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "doctrine/lexer",
+          "version": "3.0.3",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "dragonmantank/cron-expression",
+          "version": "3.6.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "egulias/email-validator",
+          "version": "4.0.5",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "ergebnis/agent-detector",
+          "version": "2.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "evenement/evenement",
+          "version": "3.0.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "facade/ignition-contracts",
+          "version": "1.0.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "fidry/cpu-core-counter",
+          "version": "1.4.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "filp/whoops",
+          "version": "2.19.3",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "firebase/php-jwt",
+          "version": "7.2.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "friendsofphp/php-cs-fixer",
+          "version": "3.95.32",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "fruitcake/php-cors",
+          "version": "1.4.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "gdbots/query-parser",
+          "version": "3.0.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "graham-campbell/result-type",
+          "version": "1.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "guzzlehttp/guzzle",
+          "version": "7.17.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "guzzlehttp/promises",
+          "version": "2.6.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "guzzlehttp/psr7",
+          "version": "2.13.6",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "guzzlehttp/uri-template",
+          "version": "2.0.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "jc5/google2fa-laravel",
+          "version": "dev-main",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "jc5/recovery",
+          "version": "2.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "laravel-notification-channels/pushover",
+          "version": "6.0.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "laravel/framework",
+          "version": "13.44.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "laravel/passport",
+          "version": "13.12.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "laravel/prompts",
+          "version": "0.3.28",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "laravel/serializable-closure",
+          "version": "2.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "laravel/slack-notification-channel",
+          "version": "3.12.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "laravel/ui",
+          "version": "4.6.3",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "lcobucci/jwt",
+          "version": "5.7.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "league/commonmark",
+          "version": "2.10.10",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "league/config",
+          "version": "1.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "league/csv",
+          "version": "9.30.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "league/event",
+          "version": "3.0.3",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "league/flysystem",
+          "version": "3.36.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "league/flysystem-local",
+          "version": "3.35.3",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "league/fractal",
+          "version": "0.21",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "league/mime-type-detection",
+          "version": "1.17.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "league/oauth2-server",
+          "version": "9.5.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "league/uri",
+          "version": "7.10.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "league/uri-interfaces",
+          "version": "7.10.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "mailersend/laravel-driver",
+          "version": "3.3.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "mailersend/mailersend",
+          "version": "0.50.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "monolog/monolog",
+          "version": "3.13.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "nesbot/carbon",
+          "version": "3.15.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "nette/schema",
+          "version": "1.4.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "nette/utils",
+          "version": "4.1.6",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "nunomaduro/collision",
+          "version": "8.9.6",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "nunomaduro/termwind",
+          "version": "2.4.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "nyholm/psr7",
+          "version": "1.8.3",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "paragonie/constant_time_encoding",
+          "version": "3.1.5",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "paragonie/random_compat",
+          "version": "9.99.100",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "php-http/client-common",
+          "version": "2.7.3",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "php-http/discovery",
+          "version": "1.20.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "php-http/guzzle7-adapter",
+          "version": "1.1.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "php-http/httplug",
+          "version": "2.4.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "php-http/message",
+          "version": "1.16.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "php-http/promise",
+          "version": "1.3.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "phpoption/phpoption",
+          "version": "1.10.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "phpseclib/phpseclib",
+          "version": "4.0.4",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "pragmarx/google2fa",
+          "version": "9.1.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "pragmarx/google2fa-qrcode",
+          "version": "4.0.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "pragmarx/random",
+          "version": "0.2.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "predis/predis",
+          "version": "3.8.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "psr/cache",
+          "version": "3.0.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "psr/clock",
+          "version": "1.0.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "psr/container",
+          "version": "2.0.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock",
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "psr/event-dispatcher",
+          "version": "1.0.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock",
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "psr/http-client",
+          "version": "1.0.3",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "psr/http-factory",
+          "version": "1.1.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "psr/http-message",
+          "version": "2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "psr/http-server-handler",
+          "version": "1.0.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "psr/http-server-middleware",
+          "version": "1.0.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "psr/log",
+          "version": "3.0.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock",
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "psr/simple-cache",
+          "version": "3.0.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "ralouphie/getallheaders",
+          "version": "3.0.3",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "ramsey/collection",
+          "version": "2.1.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "ramsey/uuid",
+          "version": "4.10.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "react/cache",
+          "version": "1.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "react/child-process",
+          "version": "0.6.7",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "react/dns",
+          "version": "1.14.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "react/event-loop",
+          "version": "1.6.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "react/promise",
+          "version": "3.3.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "react/socket",
+          "version": "1.17.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "react/stream",
+          "version": "1.4.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "sebastian/diff",
+          "version": "9.0.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "spatie/backtrace",
+          "version": "1.8.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "spatie/error-solutions",
+          "version": "1.1.3",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "spatie/flare-client-php",
+          "version": "1.11.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "spatie/ignition",
+          "version": "1.16.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "spatie/laravel-html",
+          "version": "3.13.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "spatie/laravel-ignition",
+          "version": "2.13.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "spatie/period",
+          "version": "2.4.3",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/cache",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/cache-contracts",
+          "version": "3.8.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/clock",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/console",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock",
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/css-selector",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/deprecation-contracts",
+          "version": "3.8.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock",
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/error-handler",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/event-dispatcher",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock",
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/event-dispatcher-contracts",
+          "version": "3.8.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock",
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/expression-language",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/filesystem",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/finder",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock",
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/http-client",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/http-client-contracts",
+          "version": "3.8.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/http-foundation",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/http-kernel",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/mailer",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/mailgun-mailer",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/mime",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/options-resolver",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock",
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/polyfill-ctype",
+          "version": "1.37.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock",
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/polyfill-deepclone",
+          "version": "1.43.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/polyfill-intl-grapheme",
+          "version": "1.43.3",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock",
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/polyfill-intl-idn",
+          "version": "1.43.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/polyfill-intl-normalizer",
+          "version": "1.43.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock",
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/polyfill-mbstring",
+          "version": "1.43.3",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/polyfill-php80",
+          "version": "1.43.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock",
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/polyfill-php81",
+          "version": "1.38.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/polyfill-php82",
+          "version": "1.43.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/polyfill-php84",
+          "version": "1.43.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock",
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/polyfill-php85",
+          "version": "1.44.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock",
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/polyfill-php86",
+          "version": "1.43.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/polyfill-time",
+          "version": "1.42.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/process",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock",
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/psr-http-message-bridge",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/routing",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/service-contracts",
+          "version": "3.8.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock",
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/stopwatch",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/string",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock",
+            ".ci/php-cs-fixer/composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/translation",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/translation-contracts",
+          "version": "3.8.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/uid",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/var-dumper",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/var-exporter",
+          "version": "8.2.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "thecodingmachine/safe",
+          "version": "3.4.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "tijsverkoyen/css-to-inline-styles",
+          "version": "2.4.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "vlucas/phpdotenv",
+          "version": "5.8.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "voku/portable-ascii",
+          "version": "2.1.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        }
+      ],
+      "queried": 229,
+      "with_advisory": 0,
+      "skipped_ecosystems": [],
+      "sources": [
+        {
+          "name": "OSV.dev",
+          "url": "https://api.osv.dev/v1/querybatch",
+          "retrieved_at": "2026-11-30T18:47:50Z",
+          "stale": false,
+          "cached": false,
+          "error": null
+        },
+        {
+          "name": "CISA KEV",
+          "url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+          "retrieved_at": "2026-11-30T18:47:51Z",
+          "stale": false,
+          "cached": false,
+          "error": null
+        }
+      ],
+      "not_evaluated": [
+        "OWASP A01 (access control) and A06 (design): require route-by-route human review",
+        "source code outside PHP: no static analyzer in this version",
+        "business logic, authorization rules and secrets outside manifests",
+        "zero-days and flaws not yet published in OSV/NVD",
+        "the language runtime itself (PHP interpreter): not a package in any manifest, and OSV has no Packagist entry for php — use runtime_check.py --cve",
+        "292 dev-scope package(s) were inventoried and left out of the evaluation (--include-dev includes them); they were not queried"
+      ]
+    }
+  }
+}
