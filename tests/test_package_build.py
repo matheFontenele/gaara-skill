@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for package_build: the archive a buyer receives, and what it refuses to ship.
+"""Tests for package_build: the release archive and what it refuses to ship.
 
 The property worth guarding is not "a tarball appears". It is that the same
 sources produce the same bytes twice, that a file which looks like a secret
@@ -9,7 +9,6 @@ manifest says.
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import shutil
 import subprocess
@@ -24,25 +23,17 @@ SCRIPTS = ROOT / "scripts"
 SCRIPT = SCRIPTS / "package_build.py"
 sys.path.insert(0, str(SCRIPTS))
 
-import ed25519  # noqa: E402
 import package_build as pb  # noqa: E402
 
 VERSION = "9.9.9"
-SEED = bytes(range(32))
-
-
-def encode(raw: bytes) -> str:
-    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
 
 
 BASE_FILES = {
-    "SKILL.md": f"---\nname: gaara\nversion: {VERSION}\nlicense: Commercial\n---\n\n# body\n",
-    "LICENSE": "terms\n",
+    "SKILL.md": f"---\nname: gaara\nversion: {VERSION}\nlicense: MIT\n---\n\n# body\n",
+    "LICENSE": "MIT License\n",
     "README.md": "readme\n",
     "CHANGELOG.md": "changes\n",
     "references/plain-language.md": "reference\n",
-    "scripts/ed25519.py": "print('ed25519')\n",
-    "scripts/license_check.py": "print('check')\n",
     "scripts/log_triage.py": "print('triage')\n",
     "assets/baseline.example.json": "{}\n",
     "assets/config.example.json": "{}\n",
@@ -78,10 +69,6 @@ class Fixture(unittest.TestCase):
                 path.write_bytes(content)
             else:
                 path.write_text(content, encoding="utf-8")
-        self.key = self.root / pb.KEY_RELATIVE
-        self.key.parent.mkdir(parents=True, exist_ok=True)
-        self.key.write_text("# public\ned25519-public-key: "
-                            f"{encode(ed25519.public_key(SEED))}\n", encoding="utf-8")
         self.out = self.base / "dist"
 
     def tearDown(self) -> None:
@@ -107,10 +94,10 @@ class ArchiveTests(Fixture):
         self.assertIn(digest, completed.stdout)
         sidecar = self.archive().with_name(self.archive().name + ".sha256").read_text()
         self.assertEqual(sidecar, f"{digest}  gaara-{VERSION}.tar.gz\n")
-        self.assertIn(f"gaara-{VERSION}/scripts/license_check.py", self.names())
+        self.assertIn(f"gaara-{VERSION}/scripts/log_triage.py", self.names())
 
     def test_two_builds_of_the_same_tree_are_byte_identical(self) -> None:
-        """The license names a sha256; a digest that moves makes the record worthless."""
+        """A release digest that moves between builds is impossible to verify."""
         other = self.base / "dist2"
         self.assertEqual(self.build().returncode, 0)
         self.assertEqual(self.build(output=other).returncode, 0)
@@ -175,7 +162,7 @@ class RefusalTests(Fixture):
             "assets/buyer.json": "{}",
             "assets/server.pem": "-----BEGIN PRIVATE KEY-----\n",
             "assets/.env": "TOKEN=1\n",
-            "assets/license-private-ed25519.txt": "seed\n",
+            "assets/private-seed.txt": "seed\n",
             "assets/build.log": "log\n",
         }
         for name, content in planted.items():
@@ -191,33 +178,6 @@ class RefusalTests(Fixture):
                 self.assertFalse(self.archive().exists())
                 path.unlink()
 
-    def test_a_missing_public_key_refuses_the_build(self) -> None:
-        self.key.unlink()
-        completed = self.build()
-        self.assertEqual(completed.returncode, 1)
-        self.assertIn("license_sign.py keygen", completed.stderr)
-        self.assertFalse(self.archive().exists())
-
-    def test_skipping_the_key_check_says_so_on_the_output(self) -> None:
-        self.key.unlink()
-        completed = self.build("--skip-key-check")
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertIn("NOT INCLUDED", completed.stdout)
-        self.assertIn("cannot verify a license", completed.stdout)
-
-    def test_skipping_the_key_check_does_not_claim_the_shipped_key_is_absent(self) -> None:
-        completed = self.build("--skip-key-check")
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertIn("shipped, not verified", completed.stdout)
-        self.assertNotIn("NOT INCLUDED", completed.stdout)
-        self.assertIn(f"gaara-{VERSION}/{pb.KEY_RELATIVE}", self.names())
-
-    def test_a_malformed_public_key_refuses_the_build(self) -> None:
-        self.key.write_text("ed25519-public-key: not-a-key\n", encoding="utf-8")
-        completed = self.build()
-        self.assertEqual(completed.returncode, 1)
-        self.assertIn("not a usable Ed25519 public key", completed.stderr)
-
     def test_a_symlink_refuses_the_build(self) -> None:
         link = self.root / "assets" / "shortcut.md"
         link.symlink_to(self.root / "LICENSE")
@@ -226,10 +186,10 @@ class RefusalTests(Fixture):
         self.assertIn("symlink", completed.stderr)
 
     def test_a_missing_required_file_refuses_the_build(self) -> None:
-        (self.root / "scripts" / "license_check.py").unlink()
+        (self.root / "LICENSE").unlink()
         completed = self.build()
         self.assertEqual(completed.returncode, 1)
-        self.assertIn("scripts/license_check.py", completed.stderr)
+        self.assertIn("LICENSE", completed.stderr)
 
     def test_a_skill_md_without_a_version_is_a_usage_error(self) -> None:
         (self.root / "SKILL.md").write_text("---\nname: gaara\n---\n", encoding="utf-8")
@@ -246,13 +206,13 @@ class RefusalTests(Fixture):
 
     def test_script_permissions_follow_the_checkout(self) -> None:
         (self.root / "scripts" / "log_triage.py").chmod(0o755)
-        (self.root / "scripts" / "license_check.py").chmod(0o644)
+        (self.root / "README.md").chmod(0o644)
         self.assertEqual(self.build().returncode, 0)
         with tarfile.open(self.archive()) as handle:
             modes = {member.name.rsplit("/", 1)[-1]: member.mode
                      for member in handle.getmembers() if member.isfile()}
         self.assertEqual(modes["log_triage.py"], 0o755)
-        self.assertEqual(modes["license_check.py"], 0o644)
+        self.assertEqual(modes["README.md"], 0o644)
         self.assertEqual(modes["LICENSE"], 0o644)
 
 
@@ -262,8 +222,8 @@ class GitStateTests(Fixture):
             self.skipTest("git is not installed")
         git = ["git", "-C", str(self.root)]
         subprocess.run(git + ["init", "-q"], check=True, capture_output=True)
-        subprocess.run(git + ["config", "user.email", "seller@example.invalid"], check=True)
-        subprocess.run(git + ["config", "user.name", "Seller"], check=True)
+        subprocess.run(git + ["config", "user.email", "maintainer@example.invalid"], check=True)
+        subprocess.run(git + ["config", "user.name", "Maintainer"], check=True)
         subprocess.run(git + ["add", "-A"], check=True, capture_output=True)
         subprocess.run(git + ["commit", "-qm", "tree"], check=True, capture_output=True)
 
@@ -280,14 +240,13 @@ class GitStateTests(Fixture):
 class RealCheckoutTests(unittest.TestCase):
     def test_the_real_tree_ships_the_scripts_and_not_the_live_config(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            completed = run("--root", ROOT, "--output", directory,
-                            "--allow-dirty", "--skip-key-check")
+            completed = run("--root", ROOT, "--output", directory, "--allow-dirty")
             self.assertEqual(completed.returncode, 0, completed.stderr)
             archive = Path(directory) / f"gaara-{pb.read_version(ROOT)}.tar.gz"
             with tarfile.open(archive) as handle:
                 names = handle.getnames()
         self.assertTrue(any(name.endswith("/scripts/validate_report.py") for name in names))
-        self.assertTrue(any(name.endswith("/scripts/license_check.py") for name in names))
+        self.assertTrue(any(name.endswith("/scripts/log_triage.py") for name in names))
         self.assertTrue(any(name.endswith("/references/plain-language.md") for name in names))
         self.assertFalse([name for name in names if name.endswith("/assets/config.json")])
 

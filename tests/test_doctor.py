@@ -194,10 +194,8 @@ class ReportTest(unittest.TestCase):
         }
         python = {"status": "ok"}
         state = {"status": "ok"}
-        license_ = {"status": "ok"}
         with mock.patch.object(doctor, "check_python", return_value=python), \
              mock.patch.object(doctor, "check_state", return_value=state), \
-             mock.patch.object(doctor, "check_license", return_value=license_), \
              mock.patch.object(doctor, "probe_tool", return_value={"name": "git", "available": True}), \
              mock.patch.object(doctor, "check_logs", return_value=[]), \
              mock.patch.object(doctor, "in_container", return_value="host"), \
@@ -205,7 +203,7 @@ class ReportTest(unittest.TestCase):
              mock.patch.object(doctor, "check_claude", return_value={"detected": False, "approval": "unknown", "reason": ""}), \
              mock.patch.object(doctor, "check_codex", return_value={"detected": False, "approval": "unknown", "reason": ""}), \
              mock.patch.object(doctor, "check_hermes", return_value=harnesses["hermes"]):
-            report = doctor.build_report(Path("."), None)
+            report = doctor.build_report(Path("."))
         self.assertEqual(report["verdict"], "attention")
         self.assertIn("approval:opencode", report["attention"])
         self.assertNotIn("approval:hermes", report["attention"])

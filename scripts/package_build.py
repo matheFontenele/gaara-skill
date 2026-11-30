@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""package_build.py — builds the archive a buyer receives, byte for byte.
+"""package_build.py — builds the versioned Gaara release archive, byte for byte.
 
-Two builds of the same commit must produce the same file. That is the whole
-point: `license_sign.py issue --package` records a sha256 in the license, and a
-digest that changes between two builds of identical sources would make the
-recorded value worthless. So every piece of metadata that usually varies — the
-mtime, the owner, the gzip timestamp, the order of the entries — is fixed here.
+Two builds of the same commit must produce the same file. A reproducible
+archive lets a release be rebuilt and verified later: every piece of metadata
+that usually varies — the mtime, the owner, the gzip timestamp, the order of
+the entries — is fixed here.
 
 What ships is an allowlist, not a denylist. `tests/` and `docs/` never travel
 (tests carry fake credentials that trip scanners; docs carry planning), and
@@ -13,14 +12,13 @@ What ships is an allowlist, not a denylist. `tests/` and `docs/` never travel
 that holds real configuration rather than an example.
 
 A file that looks like a secret stops the build instead of being skipped
-quietly: a `buyer.json`, a `.pem`, a `.key`, a `license-private*` file or a log
-in the include set is a mistake someone will want to know about, not something
-to hide.
+quietly: a `.pem`, a `.key`, a `license-private*` file or a log in the include
+set is a mistake someone will want to know about, not something to hide.
 
 Usage:
     python3 package_build.py
     python3 package_build.py --output dist
-    python3 package_build.py --allow-dirty --skip-key-check
+    python3 package_build.py --allow-dirty
 
 Exit codes: 0 built | 1 refused (see the message) | 2 usage.
 """
@@ -28,7 +26,6 @@ Exit codes: 0 built | 1 refused (see the message) | 2 usage.
 from __future__ import annotations
 
 import argparse
-import base64
 import fnmatch
 import gzip
 import hashlib
@@ -40,10 +37,6 @@ import subprocess
 import sys
 import tarfile
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-import license_check as lc  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -58,12 +51,10 @@ SILENT_PATHS = {"assets/config.json"}  # real configuration, not an example
 ARTIFACT_GLOBS = ("*.pyc", "*.pyo", "*.swp", ".DS_Store")
 
 # If one of these would ship, the checkout is wrong — stop.
-SECRET_GLOBS = ("*.pem", "*.key", "license-private*", "buyer.json",
+SECRET_GLOBS = ("*.pem", "*.key", "private-*", "buyer.json",
                 ".env", ".env.*", "*.jsonl", "*.log", "id_rsa*")
 
-REQUIRED = ("SKILL.md", "LICENSE", "scripts/license_check.py",
-            "scripts/ed25519.py")
-KEY_RELATIVE = "assets/license-public-key.txt"
+REQUIRED = ("SKILL.md", "LICENSE")
 MANIFEST = "MANIFEST.sha256"
 # 1980-01-01T00:00:00Z, the epoch zip archives use. A zero mtime renders as
 # 1969 in a file listing, which reads as a bug rather than as a decision.
@@ -117,8 +108,8 @@ def collect(root: Path) -> tuple[list[Path], list[str], list[str]]:
                     skipped.append(relative)
                     continue
                 if candidate.is_symlink():
-                    refusals.append(f"`{relative}` is a symlink; a package must "
-                                    f"contain the bytes a buyer runs")
+                    refusals.append(f"`{relative}` is a symlink; a release must "
+                                    f"contain the files it says it does")
                     continue
                 if _matches(name, SECRET_GLOBS):
                     refusals.append(f"`{relative}` looks like a secret and must "
@@ -198,22 +189,13 @@ def git_state(root: Path) -> tuple[str | None, bool]:
     return commit or None, bool(status.stdout.strip())
 
 
-def check_key(path: Path) -> str:
-    """Validates the public key the package ships and returns a short fingerprint."""
-    raw = lc.decode_key(path.read_text(encoding="utf-8"))
-    fingerprint = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
-    return fingerprint[:16] + "…"
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Build the versioned Gaara archive a buyer receives.")
+        description="Build the versioned Gaara release archive.")
     parser.add_argument("--root", default=str(ROOT), help="checkout to package")
     parser.add_argument("--output", default=str(ROOT / "dist"), help="where to write dist/")
     parser.add_argument("--allow-dirty", action="store_true",
                         help="build from a checkout with uncommitted changes")
-    parser.add_argument("--skip-key-check", action="store_true",
-                        help="build without the seller public key (internal only)")
     args = parser.parse_args(argv)
 
     root = Path(args.root).resolve()
@@ -228,25 +210,6 @@ def main(argv: list[str] | None = None) -> int:
     if dirty and not args.allow_dirty:
         refusals.append("the checkout has uncommitted changes, so the archive would "
                         "not match a commit; commit first or pass --allow-dirty")
-    key_note = None
-    if not args.skip_key_check:
-        key_path = root / KEY_RELATIVE
-        if not key_path.is_file():
-            refusals.append(f"`{KEY_RELATIVE}` is missing: an archive without the "
-                            f"public key cannot verify a license. Run "
-                            f"`scripts/license_sign.py keygen`, or pass --skip-key-check")
-        else:
-            try:
-                key_note = f"{KEY_RELATIVE}  {check_key(key_path)}"
-            except (OSError, UnicodeDecodeError, ValueError) as exc:
-                refusals.append(f"`{KEY_RELATIVE}` is not a usable Ed25519 public "
-                                f"key: {exc}")
-    elif (root / KEY_RELATIVE).is_file():
-        # The file still ships — only its verification was skipped. Saying
-        # "not included" here would misdescribe the archive the buyer receives.
-        key_note = f"{KEY_RELATIVE} shipped, not verified (--skip-key-check)"
-    else:
-        key_note = "NOT INCLUDED and the check was skipped: this archive cannot verify a license"
     if refusals:
         print("refusing to build:", file=sys.stderr)
         for refusal in refusals:
@@ -268,14 +231,10 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  files     {len(files) + 1}  (+ {MANIFEST})")
     print(f"  size      {len(payload):,} bytes")
     print(f"  sha256    {digest}")
-    if key_note:
-        print(f"  key       {key_note}")
-    else:
-        print(f"  key       NOT INCLUDED: this archive cannot verify a license")
     for note in sorted(skipped):
         print(f"  skipped   {note}")
     print("")
-    print("Give the buyer the archive and the sha256; the license names the same digest.")
+    print("Attach the archive and its sha256 to the GitHub release.")
     return 0
 
 

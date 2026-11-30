@@ -1,2 +1,0 @@
-# Gaara license public key. Publish this file; it verifies licenses and signs nothing.
-ed25519-public-key: IQ3LlsG_oJGeEo0aVPM5XqprgSRHMghwlt6GGSOHQDA

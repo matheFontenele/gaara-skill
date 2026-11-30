@@ -26,7 +26,6 @@ is checked for writability with `os.access`, never by creating anything.
 Usage:
     ./doctor.py                      # human-readable
     ./doctor.py --format json        # machine-readable
-    ./doctor.py --license buyer.json # also verify the licence you installed
 """
 
 from __future__ import annotations
@@ -497,35 +496,6 @@ def check_state() -> dict[str, Any]:
     }
 
 
-def check_license(path: Path | None) -> dict[str, Any]:
-    key_path = ROOT / "assets" / "license-public-key.txt"
-    entry: dict[str, Any] = {"id": "license", "key_present": key_path.is_file(),
-                             "checked": False, "status": "unknown", "detail": ""}
-    if not key_path.is_file():
-        entry["status"] = "unknown"
-        entry["detail"] = "public key not found in assets/"
-        return entry
-    if path is None:
-        entry["status"] = "ok"
-        entry["detail"] = "public key present; pass --license FILE to verify your licence"
-        return entry
-    entry["checked"] = True
-    try:
-        import license_check as lc
-        document, _, _ = lc.load_license(path)
-        result = lc.check(document, lc.decode_key(key_path.read_text(encoding="utf-8")))
-    except Exception as exc:  # noqa: BLE001 - the doctor must not crash
-        entry["status"] = "attention"
-        entry["detail"] = f"licence could not be verified: {exc}"
-        return entry
-    entry["valid"] = bool(result.get("valid"))
-    entry["errors"] = result.get("errors") or []
-    entry["warnings"] = result.get("warnings") or []
-    entry["status"] = "ok" if result.get("valid") else "attention"
-    entry["detail"] = "signature verified" if result.get("valid") else "signature rejected"
-    return entry
-
-
 def check_logs() -> list[dict[str, Any]]:
     entries = []
     for path in LOG_PATHS:
@@ -541,10 +511,9 @@ def check_logs() -> list[dict[str, Any]]:
 
 # ---------------------------------------------------------------- reporting
 
-def build_report(project: Path, license_path: Path | None) -> dict[str, Any]:
+def build_report(project: Path) -> dict[str, Any]:
     python = check_python()
     state = check_state()
-    license_ = check_license(license_path)
     tools = [probe_tool(name, args) for name, args in TOOLS]
     harnesses = {
         "opencode": check_opencode(project),
@@ -554,7 +523,7 @@ def build_report(project: Path, license_path: Path | None) -> dict[str, Any]:
     }
 
     attention = [check_id for check_id, item in
-                 (("python", python), ("state_dir", state), ("license", license_))
+                 (("python", python), ("state_dir", state))
                  if item["status"] == "attention"]
     detected = {name: item for name, item in harnesses.items() if item["detected"]}
     for name, item in detected.items():
@@ -574,7 +543,6 @@ def build_report(project: Path, license_path: Path | None) -> dict[str, Any]:
         "host_mode": in_container(),
         "python": python,
         "state": state,
-        "license": license_,
         "tools": tools,
         "missing_tools": missing,
         "logs": check_logs(),
@@ -610,11 +578,9 @@ def render_markdown(report: dict[str, Any]) -> str:
     ]
     python = report["python"]
     state = report["state"]
-    license_ = report["license"]
     rows = [
         ("Python", python["status"], f"{python['detail']} (required {python['required']})"),
         ("State directory", state["status"], f"`{state['path']}` — {state['detail']}"),
-        ("Licence", license_["status"], license_["detail"]),
     ]
     lines += _table(rows)
     lines += ["", "**Tools**", ""]
@@ -666,7 +632,6 @@ def main(argv: list[str] | None = None) -> int:
                 "It never changes the system and never prints configuration values."),
     )
     parser.add_argument("--format", choices=("md", "json"), default="md")
-    parser.add_argument("--license", type=Path, help="verify this buyer.json")
     parser.add_argument("--project", type=Path, default=Path.cwd(),
                         help="project directory to look for harness settings (default: cwd)")
     args = parser.parse_args(argv)
@@ -675,7 +640,7 @@ def main(argv: list[str] | None = None) -> int:
         project = args.project.expanduser().resolve()
     except OSError:
         project = Path.cwd()
-    report = build_report(project, args.license.expanduser() if args.license else None)
+    report = build_report(project)
     if args.format == "json":
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
