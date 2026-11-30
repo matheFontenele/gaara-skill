@@ -1,10 +1,22 @@
 # Gaara — defensive security that explains itself
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
+[![tests](https://github.com/matheFontenele/gaara-skill/actions/workflows/tests.yml/badge.svg)](https://github.com/matheFontenele/gaara-skill/actions/workflows/tests.yml)
+
 **Gaara is a defensive security copilot for Linux servers and web applications.** It reads the evidence, separates what is urgent from what can wait, and tells you the next safe step — in plain language, with sources and limits.
 
 Most security tools hand you a wall of CVEs and a risk score. Gaara explains **what the problem is, how it could happen, what the impact is, and what to do first** — while keeping a strict read-only default and an explicit approval gate for any change.
 
-> **Version 3.7.2 — English edition.** Commercial license. Works with Claude Code, Codex, Cursor, OpenCode, Gemini CLI and any agent that supports `SKILL.md`.
+> **Version 3.8.0 — English edition.** MIT licensed. Works with Claude Code, Codex, Cursor, OpenCode, Gemini CLI and any agent that supports `SKILL.md`.
+
+---
+
+## Resumo em português
+
+Gaara é um copiloto de segurança defensiva para servidores Linux e aplicações web, feito para agentes de IA. Ele lê evidências — logs, configuração, dependências e código legado — separa urgência de ruído e explica o próximo passo seguro em linguagem clara. Os diferenciais são o padrão somente leitura, a evidência antes do alarme, a aprovação humana para qualquer mudança e o funcionamento offline. Licença MIT.
+
+<!-- TODO: GIF/screenshot de uso -->
 
 ---
 
@@ -29,7 +41,7 @@ Most security tools hand you a wall of CVEs and a risk score. Gaara explains **w
 | "Is my old PHP still safe?" | Audits legacy code statically and explains the risk of end-of-life runtimes with no patch — containment and migration instead of fictional fixes. |
 | "How do I explain this to leadership?" | Produces a short executive summary with priorities, effort, ownership and one next safe step. |
 | "Can I block this IP?" | Uses a guarded Fail2ban workflow: dry-run first, allowlist, TTL, anti-lockout checks, audit log and rollback — and a change happens only after a human approves that exact action in their own terminal. |
-| "Is my agent set up safely?" | `doctor.py` checks the workstation: Python, tools, readable logs, licence — and whether each AI harness actually asks for approval before the guard runs. |
+| "Is my agent set up safely?" | `doctor.py` checks the workstation: Python, tools, readable logs and whether each AI harness actually asks for approval before the guard runs. |
 
 Also included: emergency CVE triage, MITRE ATT&CK mapping, behavioral detection, guided assessments, incident-response runbooks and a versioned JSON finding schema.
 
@@ -37,39 +49,27 @@ Also included: emergency CVE triage, MITRE ATT&CK mapping, behavioral detection,
 
 ## Install
 
-Gaara is sold through MCP Market. After purchase the marketplace delivers the package — there is no public clone and no `npx` fetch.
-
-### With the MCP Market Hub plugin (recommended)
-
-On the Gaara listing, choose **Install skill → Auto-sync** for Claude Code, Claude Cowork or Codex. The plugin keeps the installed copy current when a new version is published.
-
-### From the downloaded archive
-
-**Direct download** gives you the whole skill as a `.tar.gz` whose name carries the version you bought. The download includes a `.sha256` beside it; check it first, then extract so that `SKILL.md` sits at the top of a folder named `gaara` inside your agent's skills directory:
-
-```bash
-sha256sum -c gaara-3.7.2.tar.gz.sha256
-```
+Clone the repository into the skills directory of the agent you use. The examples assume a folder named `gaara`, so `SKILL.md` ends up at `.../skills/gaara/SKILL.md`.
 
 ```bash
 # Claude Code
-mkdir -p ~/.claude/skills/gaara
-tar -xzf gaara-3.7.2.tar.gz -C ~/.claude/skills/gaara --strip-components=1
+git clone https://github.com/matheFontenele/gaara-skill.git ~/.claude/skills/gaara
 
 # Codex
-mkdir -p ~/.codex/skills/gaara
-tar -xzf gaara-3.7.2.tar.gz -C ~/.codex/skills/gaara --strip-components=1
+git clone https://github.com/matheFontenele/gaara-skill.git ~/.codex/skills/gaara
 
 # Cursor
-mkdir -p ~/.cursor/skills/gaara
-tar -xzf gaara-3.7.2.tar.gz -C ~/.cursor/skills/gaara --strip-components=1
+git clone https://github.com/matheFontenele/gaara-skill.git ~/.cursor/skills/gaara
 
 # OpenCode
-mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara"
-tar -xzf gaara-3.7.2.tar.gz -C "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara" --strip-components=1
+git clone https://github.com/matheFontenele/gaara-skill.git \
+  "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/gaara"
+
+# Gemini CLI
+git clone https://github.com/matheFontenele/gaara-skill.git ~/.gemini/skills/gaara
 ```
 
-`--strip-components=1` assumes the archive wraps everything in one top-level folder, as multi-file skills usually do. If yours extracts `SKILL.md` directly, drop the flag.
+If the target directory already exists, clone elsewhere and move the files, or add the GitHub repository as the upstream remote and pull. A clone is a snapshot of `main`; run `git -C <target> pull` to update.
 
 Verify the result, then start a **new session** and ask in natural language:
 
@@ -77,7 +77,7 @@ Verify the result, then start a **new session** and ask in natural language:
 test -f ~/.claude/skills/gaara/SKILL.md && echo "Gaara installed"
 ```
 
-Requirements: Python 3.10+ and standard Linux tools. No root is required for read-only analysis. A manual install is a snapshot — download again to update.
+Requirements: Python 3.10+ and standard Linux tools. No root is required for read-only analysis. The analysis scripts use only the Python standard library; `pytest` is needed only to run the test suite.
 
 ---
 
@@ -149,14 +149,12 @@ Gaara does not install tools, edit `sshd_config`, flush jails, disable firewalls
 ```text
 SKILL.md                  intent router, safety rules, output contract
 references/               19 focused modules loaded on demand
-scripts/                  20 analysis, reporting, approval and licensing tools
-assets/                   configuration examples and the license public key
+scripts/                  17 analysis, reporting and approval tools
+assets/                   configuration examples
 adapters/                 permission adapters for OpenCode, Claude Code and Codex
-docs/                     technical guide and marketplace material
-tests/                    525 tests, including golden outputs
+docs/                     technical guide
+tests/                    test suite, corpus and expected outputs
 ```
-
-The paid archive ships `SKILL.md`, `LICENSE`, `README.md`, `CHANGELOG.md`, `references/`, `scripts/`, `assets/` and `adapters/`. `docs/`, `tests/` and the local work log are not part of it.
 
 **Scripts**
 
@@ -175,11 +173,37 @@ The paid archive ships `SKILL.md`, `LICENSE`, `README.md`, `CHANGELOG.md`, `refe
 | `ir_triage.sh` | Read-only incident IoC collection |
 | `approve.py` | What the human runs to approve one exact action; refuses when stdin is not a terminal |
 | `approval.py` | The record behind it: digest, mint, single-use consume |
-| `doctor.py` | Environment check: tools, logs, licence and harness approval posture |
+| `doctor.py` | Environment check: tools, logs and harness approval posture |
 | `f2b_guard.py` | Guarded Fail2ban check/ban/unban/sweep |
 | `save_log_report.py` | Writes a redacted report after confirmation |
-| `license_check.py` | Verifies a signed license offline; explains what the signature does and does not prove |
-| `package_build.py` | Builds the deliverable archive reproducibly, with a manifest inside (seller) |
+| `package_build.py` | Builds a reproducible release archive with a manifest (maintainers) |
+
+---
+
+## Running the tests
+
+The suite uses `pytest` and the standard library; no network and no Docker are required.
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install pytest
+python -m pytest -q
+```
+
+The `tests/sandbox/Dockerfile` is an optional manual harness for exercising the scripts in a disposable container. The automated suite does not start Docker; it uses fixtures and mocks.
+
+---
+
+## Contributing
+
+Contributions are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) for the test commands, style expectations and the review checklist.
+
+- New analysis playbooks belong in `references/` and follow [`references/EXTENDING.md`](references/EXTENDING.md).
+- Security-relevant changes must preserve the read-only default and the human-approval gate.
+- Do not include real logs, credentials, customer names or personal data in fixtures or reports.
+
+Report a vulnerability privately through [`SECURITY.md`](SECURITY.md), not in a public issue.
 
 ---
 
@@ -212,7 +236,7 @@ No. The only write path is the guarded Fail2ban workflow. It starts with a dry-r
 No. It is an estimate based on the evaluated controls, with declared coverage.
 
 **Which agents are supported?**
-Any agent that reads `SKILL.md`, including Claude Code, Codex, Cursor, OpenCode, Gemini CLI and OpenClaw. Skillfish installs to 30+ agents.
+Any agent that reads `SKILL.md`, including Claude Code, Codex, Cursor, OpenCode, Gemini CLI and OpenClaw.
 
 **Which language does it answer in?**
 The language you write in. English is the default; Portuguese is fully supported.
@@ -222,21 +246,14 @@ The language you write in. English is the default; Portuguese is fully supported
 ## Support
 
 - Documentation: [`docs/technical-guide.md`](docs/technical-guide.md)
-- Issues and questions: open an issue in this repository or use the support channel provided with your purchase.
+- Bug reports and feature requests: open an issue in this repository.
+- Security reports: follow [`SECURITY.md`](SECURITY.md).
 - When reporting a problem, include the tested version (`git rev-parse --short HEAD`), the agent used, the command and a sanitized excerpt. Never paste secrets, `.env` files or customer data.
 
 ---
 
 ## License
 
-Commercial license, sold per seat. You may use Gaara in your own organization and in client work, but you may not redistribute, resell or publish the skill files. The full terms are in [`LICENSE`](LICENSE); the editions, seats and update window are in [`docs/licensing.md`](docs/licensing.md).
-
-A license is a signed JSON file verified offline:
-
-```bash
-python3 scripts/license_check.py buyer.json
-```
-
-Ed25519, standard library only, no network and no license server. The checker prints what the signature proves and what it does not.
+MIT — see [`LICENSE`](LICENSE). You may use, modify, distribute and sell copies of the software, provided the copyright notice and permission notice are retained.
 
 Third-party names and trademarks belong to their respective owners.

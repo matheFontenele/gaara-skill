@@ -38,13 +38,10 @@ No `pip` dependencies. No `sudo` is required for the read-only analysis scripts.
 
 ### 3.1 Download
 
-Gaara is delivered by MCP Market. Two paths:
-
-- **Auto-sync** (Claude Code, Claude Cowork, Codex): install the listing's skill into a toolkit, then run the plugin install command the marketplace shows. Updates arrive automatically.
-- **Direct download**: the whole skill as a `.tar.gz`. Extract it and use the extracted folder as `$GAARA_REPO`.
+Gaara is a public repository. Clone it and use the checkout as `$GAARA_REPO`:
 
 ```bash
-tar -xzf gaara-skill.tar.gz
+git clone https://github.com/matheFontenele/gaara-skill.git
 cd gaara-skill
 export GAARA_REPO="$PWD"
 printf 'Skill at: %s\n' "$GAARA_REPO"
@@ -52,9 +49,7 @@ printf 'Skill at: %s\n' "$GAARA_REPO"
 
 The folder can have any name and live anywhere; the commands below use `$GAARA_REPO`. In a new terminal, set the variable again or `cd` into the folder.
 
-A downloaded archive is a snapshot: there is no `git pull`. To update, download the new version and replace the folder, keeping your local config and audit files.
-
-For development against the source repository (private, access required), clone it instead and update with `git pull --ff-only`.
+Update with `git pull --ff-only`; a clone is a snapshot of `main` until you pull.
 
 Examples use POSIX/bash syntax. In **fish**, `${VAR:-default}` and `export` do not work; use `set -gx GAARA_REPO (pwd)` and the fish block in §3.3.
 
@@ -68,8 +63,8 @@ The repository **is** the skill: the entry point is `SKILL.md`, and references l
 | Claude Code | `~/.claude/skills/gaara` or `.claude/skills/gaara` | symlink or copy |
 | Codex | `~/.codex/skills/gaara` | symlink or copy |
 | Hermes Agent | `~/.hermes/skills/security/gaara` | symlink or copy |
-| Gemini/Antigravity | `~/.gemini/skills/gaara` | if the version supports `SKILL.md` |
-| Cursor/Cline | project rule | manual pointer to `SKILL.md` |
+| Gemini CLI | `~/.gemini/skills/gaara` | symlink or copy |
+| Cursor | `~/.cursor/skills/gaara` | symlink or copy |
 | Generic chat/API | prompt + files | attach `SKILL.md` plus the route reference |
 
 The destination must end in `gaara`, because the frontmatter `name` must match the directory. If the destination already exists, remove the old link (`rm <destination>`) instead of overwriting a real directory; `ln -s` fails when the path exists.
@@ -234,10 +229,9 @@ Run the doctor before the first audit, and again after changing any harness conf
 ```bash
 python3 "$GAARA_HOME/scripts/doctor.py"                 # human-readable
 python3 "$GAARA_HOME/scripts/doctor.py" --format json   # machine-readable
-python3 "$GAARA_HOME/scripts/doctor.py" --license buyer.json
 ```
 
-It reports the Python version, whether the state directory is writable (approval records live there), the licence signature when `--license` is given, the version of each tool it finds, which log paths are readable, and — for each harness it detects — whether that harness forces a human decision before `f2b_guard.py` runs.
+It reports the Python version, whether the state directory is writable (approval records live there), the version of each tool it finds, which log paths are readable, and — for each harness it detects — whether that harness forces a human decision before `f2b_guard.py` runs.
 
 The harness answer is deliberately conservative. `configured` means a visible rule, or a documented default, makes the guard ask; `not_configured` means a rule (or OpenCode's documented base policy, which allows shell commands when no rule matches) lets it run unasked; `unknown` means the file is missing, could not be parsed, a hook was not inspected, or the harness has no documented per-command policy. `unknown` never counts as approval. The verdict is `ready` (exit 0) or `attention` (exit 1, with the failing check named). The doctor prints no configuration values, only booleans, key names and paths.
 
@@ -262,29 +256,18 @@ python3 "$GAARA_HOME/scripts/validate_report.py" report.json
 
 Every finding declares `origin`: `script` when a scanner produced it, `agent-confirmed` (schema 1.3) when the agent read the cited `file:line` and quoted it, `inferred` when the agent reasoned about it. Observed findings (`script` + `agent-confirmed`) enter the severity counts; an `inferred` finding never does and never carries an action that changes the system. The validator also refuses an `agent-confirmed` finding without a line locator and an excerpt, and with `--root` it re-reads each quoted line; it refuses a CVE cited in the prose that does not appear in the evidence, evidence without a `locator`, an advisory without a URL and a retrieval date, and counts that do not match the findings. `save_log_report.py --report report.json` runs the same check before writing.
 
-### 3.12 License verification
+### 3.12 Release packaging
 
-A purchased license is a signed JSON file; nothing about it needs a server.
-
-```bash
-python3 "$GAARA_HOME/scripts/license_check.py" buyer.json
-python3 "$GAARA_HOME/scripts/license_check.py" buyer.json --package gaara-3.7.2.tar.gz
-```
-
-The signature is Ed25519 over the canonical form of `payload` (`json.dumps`, sorted keys, no whitespace, UTF-8), verified by `scripts/ed25519.py`, which implements RFC 8032 with the standard library and imports no network module. Exit codes are `0` valid, `1` invalid, `2` usage. When the signature fails, every field is printed as a claim rather than as fact, and an update window that has ended is a warning, not a failure: the license still covers the version the buyer received. Issuing is seller-side (`scripts/license_sign.py keygen` and `issue`) and `keygen` refuses to write the private key inside the repository.
-
-### 3.13 Packaging
-
-The archive a buyer receives is produced by a script, because a digest that cannot be reproduced is not evidence:
+The release archive is produced by a script, because a digest that cannot be reproduced is not evidence:
 
 ```bash
-python3 scripts/package_build.py            # dist/gaara-3.7.2.tar.gz
-python3 scripts/package_build.py --output dist --allow-dirty --skip-key-check
+python3 scripts/package_build.py
+python3 scripts/package_build.py --output dist --allow-dirty
 ```
 
-The version is read from `SKILL.md`. Entries are sorted, the mtime is fixed at the 1980 epoch, the owner is `root:root` and the gzip header carries no timestamp, so two builds of the same commit are byte-identical — which is what makes `license_sign.py issue --package` meaningful. `MANIFEST.sha256` inside the archive lists every shipped file in `sha256sum` format.
+The version is read from `SKILL.md`. Entries are sorted, the mtime is fixed at the 1980 epoch, the owner is `root:root` and the gzip header carries no timestamp, so two builds of the same commit are byte-identical. `MANIFEST.sha256` inside the archive lists every shipped file in `sha256sum` format.
 
-What ships is an allowlist: `SKILL.md`, `LICENSE`, `README.md`, `CHANGELOG.md`, `references/`, `scripts/`, `assets/`. `assets/license-public-key.txt` is one of the shipped files: it is the only key a buyer needs, and the build refuses without it, so no package leaves without the means to verify its own license. `tests/`, `docs/`, `TODO.local.md` and `assets/config.json` never do. The build refuses rather than skips when the checkout is dirty, when `assets/license-public-key.txt` is missing or unparseable, when a required file is absent, or when the include set contains something that looks like a secret (`buyer.json`, `*.pem`, `*.key`, `.env`, `license-private*`, `*.log`) or a symlink.
+What ships is an allowlist: `SKILL.md`, `LICENSE`, `README.md`, `CHANGELOG.md`, `references/`, `scripts/`, `assets/`, `adapters/`. `tests/`, `docs/`, `TODO.local.md` and `assets/config.json` never do. The build refuses rather than skips when the checkout is dirty, when a required file is absent, or when the include set contains something that looks like a secret (`credentials.json`, `*.pem`, `*.key`, `.env`, `private-*`, `*.log`) or a symlink.
 
 ---
 
@@ -512,7 +495,7 @@ docker build -f tests/sandbox/Dockerfile -t gaara-sandbox .
 docker run --rm --network none gaara-sandbox
 ```
 
-The suite has **525 tests** covering log triage/redaction, incident response, PHP auditing, dependencies, committed secrets, application surface, database exposure, a two-project Next.js corpus, offline license verification (including the RFC 8032 vectors), developer-audience rendering, Fail2ban, the approval nonce, the environment doctor and its harness rules, hardening, assessment reports, report validation and saved reports. The sandbox uses `python:3.12-slim`, with no real Fail2ban and no access to the host.
+The suite has **525 tests** covering log triage/redaction, incident response, PHP auditing, dependencies, committed secrets, application surface, database exposure, a two-project Next.js corpus, developer-audience rendering, Fail2ban, the approval nonce, the environment doctor and its harness rules, hardening, assessment reports, report validation and saved reports. The sandbox uses `python:3.12-slim`, with no real Fail2ban and no access to the host.
 
 Hermes smoke test, after installation:
 
@@ -551,10 +534,10 @@ dist/                        built archives and their .sha256 (git-ignored)
 assets/                      example config and baseline
 adapters/                    harness permission adapters (OpenCode, Claude Code, Codex)
 tests/                       deterministic suite and fixtures
-LICENSE                      commercial license
+LICENSE                      MIT license
 .gitignore                   protection for config, secrets and caches
 .dockerignore                minimal build context
-docs/                        technical guide and marketplace material
+docs/                        technical guide
 ```
 
 Planned portability layer:
@@ -658,4 +641,4 @@ Versioning follows `MAJOR.MINOR.PATCH` in `SKILL.md`. Reference modules carry th
 
 ## 12. License
 
-Gaara is distributed under a **commercial license**. Use in your own organization and in client work is permitted; redistribution, resale and public publication of the skill files are not. See [`LICENSE`](../LICENSE).
+Gaara is distributed under the **MIT license**. Use, modify, distribute and sell copies of the software, provided the copyright notice and permission notice are retained. See [`LICENSE`](../LICENSE).

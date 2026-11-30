@@ -109,7 +109,7 @@ RULES: list[dict[str, Any]] = [
         "severity": "critical",
         "confidence": "high",
         "pattern": re.compile(r"\bsk_live_[0-9A-Za-z]{20,}\b"),
-        "impact": "This key can charge, refund and read every customer of the live account. "
+        "impact": "This key can move money and read every customer of the live account. "
                   "Deleting the file does not revoke it.",
     },
     {

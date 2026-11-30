@@ -199,7 +199,7 @@ scan_webshells() {
         else
             sev="high"; conf="medium"
         fi
-        note="Legacy CMSs and commercial licensing use eval/obfuscation. Confirm the content and the hash before removing it."
+        note="Legacy CMSs and proprietary licensing use eval/obfuscation. Confirm the content and the hash before removing it."
         emit "$sev" "$conf" "detection/upload-webshell" \
             "Possible webshell: $base" "$f" "file; sha256=$(hash_file "$f")" \
             "$matched" \

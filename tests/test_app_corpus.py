@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Two Next.js + Supabase projects, scanned by every app-layer tool at once.
 
-The pair exists to answer the question a buyer actually asks: what does this
+The pair exists to answer the question a reader actually asks: what does this
 look like when it is wrong, and what does it look like when it is right. Each
 scanner is tested in isolation elsewhere; here they run against the same tree
 and the results are compared, because a tool that is honest alone can still

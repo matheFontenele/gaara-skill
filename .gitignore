@@ -16,8 +16,8 @@ assets/config.json
 dist/
 
 # License material
-license-private*
-buyer.json
+private-*
+credentials.json
 
 # Keys and local artifacts
 *.pem

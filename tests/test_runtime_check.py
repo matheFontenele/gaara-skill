@@ -214,7 +214,7 @@ class RuntimeCheckTests(unittest.TestCase):
     def test_21_headings_are_not_swallowed_by_a_table(self):
         """A row directly followed by `##` stays inside the table for CommonMark.
 
-        The "not assessed" section is the part of the report the buyer must
+        The "not assessed" section is the part of the report the reader must
         read; it cannot depend on a renderer's leniency.
         """
         t, p = self.fixture("8.4.27"); self.addCleanup(t.cleanup)

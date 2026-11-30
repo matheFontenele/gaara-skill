@@ -51,7 +51,7 @@ SILENT_PATHS = {"assets/config.json"}  # real configuration, not an example
 ARTIFACT_GLOBS = ("*.pyc", "*.pyo", "*.swp", ".DS_Store")
 
 # If one of these would ship, the checkout is wrong — stop.
-SECRET_GLOBS = ("*.pem", "*.key", "private-*", "buyer.json",
+SECRET_GLOBS = ("*.pem", "*.key", "private-*", "credentials.json",
                 ".env", ".env.*", "*.jsonl", "*.log", "id_rsa*")
 
 REQUIRED = ("SKILL.md", "LICENSE")

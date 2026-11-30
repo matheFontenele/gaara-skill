@@ -159,7 +159,7 @@ class RefusalTests(Fixture):
 
     def test_a_secret_shaped_file_refuses_the_build(self) -> None:
         planted = {
-            "assets/buyer.json": "{}",
+            "assets/credentials.json": "{}",
             "assets/server.pem": "-----BEGIN PRIVATE KEY-----\n",
             "assets/.env": "TOKEN=1\n",
             "assets/private-seed.txt": "seed\n",

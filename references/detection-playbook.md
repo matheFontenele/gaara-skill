@@ -304,7 +304,7 @@ T1190
 
 ### False positive
 - A legitimate plugin that uses `eval` for templates (common in old CMS).
-- A file obfuscated for commercial licensing.
+- A file obfuscated for proprietary licensing.
 
 ### Action
 Preserve the file with a hash; do not delete it before collecting. Find out how it was uploaded and whether it executed. Rebuilding the host is safer than cleaning it.

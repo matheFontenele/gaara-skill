@@ -1,6 +1,6 @@
 """Tests for the shipped harness adapters.
 
-An adapter is a configuration file a buyer copies into their harness, so a
+An adapter is a configuration file a user copies into their harness, so a
 typo ships silently and the doctor then reports `not_configured` on a machine
 whose owner believes they configured it. These tests read the real files in
 `adapters/` and put them through the same code the doctor uses:

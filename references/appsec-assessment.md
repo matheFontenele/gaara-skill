@@ -113,7 +113,7 @@ Decision order, not execution order:
 
 When recommending a fixed version, compare the installed version with the limits of the **same release line** in the OSV record. An advisory may list fixes across several branches (for example, `1.x`, `3.x` and `5.x`); do not recommend a fix from a different branch, because that may imply a downgrade or an incompatibility. If the comparator does not understand the version scheme, leave the target unspecified and ask for human confirmation at the vendor source.
 
-When the advisory states **no fixed version**, the finding asks for investigation and carries no install command. A placeholder such as `<fixed version>` in a copy-paste command only breaks the build and teaches the buyer to distrust the report.
+When the advisory states **no fixed version**, the finding asks for investigation and carries no install command. A placeholder such as `<fixed version>` in a copy-paste command only breaks the build and teaches the reader to distrust the report.
 
 If the only available fix is in a **different major version** (for example, `11.x` installed, fixed only in `12.x`), do not present the command as a drop-in update. Treat it as a planned upgrade: incompatible changes, dependencies, tests and rollback must be assessed first.
 
