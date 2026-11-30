@@ -192,6 +192,49 @@ class TaintAnalysisTest(unittest.TestCase):
         )
         self.assertEqual(self.findings(report, "code/injection"), [])
 
+    def test_ctype_digit_guard_stops_a_command_flow(self) -> None:
+        report = self.audit(
+            "<?php\n"
+            "$n = $_GET['n'];\n"
+            "if (!ctype_digit($n)) { exit; }\n"
+            "system('ping -c 1 ' . $n);\n"
+        )
+        self.assertEqual(self.findings(report, "code/rce"), [])
+
+    def test_filter_var_int_guard_stops_a_command_flow(self) -> None:
+        report = self.audit(
+            "<?php\n"
+            "$n = $_GET['n'];\n"
+            "if (filter_var($n, FILTER_VALIDATE_INT) === false) { exit; }\n"
+            "system('ping -c 1 ' . $n);\n"
+        )
+        self.assertEqual(self.findings(report, "code/rce"), [])
+
+    def test_script_name_is_not_a_taint_source(self) -> None:
+        """PHP_SELF and SCRIPT_NAME are server/vhost values, not client input.
+
+        Treating them as request data flags every setup script and include.
+        """
+        report = self.audit(
+            "<?php\n"
+            "$page = $_SERVER['SCRIPT_NAME'];\n"
+            "include $page;\n"
+        )
+        self.assertEqual(self.findings(report, "code/injection"), [])
+        self.assertEqual(self.findings(report, "code/rce"), [])
+
+    def test_taint_rce_impact_is_conditional(self) -> None:
+        report = self.audit(
+            "<?php\n"
+            "$target = $_POST['ip'];\n"
+            "shell_exec('ping -c 1 ' . $target);\n"
+        )
+        finding = self.findings(report, "code/rce")[0]
+        self.assertIn("can lead to code or command execution", finding["impact"])
+        self.assertNotIn("an attacker can run", finding["impact"])
+        self.assertIn("reachability and authentication were not verified",
+                      finding["not_observed"])
+
     def test_prepared_statement_is_not_a_sink(self) -> None:
         report = self.audit(
             "<?php\n"

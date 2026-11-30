@@ -67,12 +67,13 @@ SECRET_NAME_RE = re.compile(
 PLACEHOLDER_RE = re.compile(
     r"(?i)^(?:|changeme|change[-_ ]?me|your[-_ ].*|example.*|sample.*|todo|fixme|"
     r"x{3,}|\*{3,}|<.*>|null|none|test|dummy|placeholder|secret|password|pass|"
+    r"somerandomstring\w*|testtest\w*|secret[_\-][a-z_\-]*password\w*|"
     r"\.{3,}|-+)$"
 )
 PASSWORD_SEGMENTS = {"pass", "password", "passwd", "pwd"}
 # A credential is a value, not a category. PHPExcel ships 22 constants such as
 # `const TOKEN_SUBTYPE_RANGE = 1;`, which a name-only rule reads as tokens.
-MIN_CREDENTIAL_LEN = 8
+MIN_CREDENTIAL_LEN = 12
 MIN_PASSWORD_LEN = 4
 PRIVATE_KEY_RE = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
 REQUEST_RE = r"\$_(?:POST|GET|REQUEST|COOKIE|SERVER)"
@@ -626,6 +627,8 @@ def is_credential_value(name: str, value: str) -> bool:
     because a hard-coded default such as `1234` is a real — and weak — finding.
     """
     clean = value.strip()
+    if any(char.isspace() for char in value):
+        return False
     if len(clean) < MIN_PASSWORD_LEN:
         return False
     if is_password_name(name):
@@ -950,12 +953,14 @@ class Auditor:
                     category="code/rce",
                     severity="critical",
                     confidence="high",
-                    impact=("Request input reaches an execution sink; an attacker "
-                            "can run code or a command on the server."),
+                    impact=("Request input reaches an execution sink; if the flow is reachable by an attacker "
+                            "and not otherwise constrained, it can lead to code or command execution on the server; "
+                            "reachability and authentication were not verified."),
                     action="escalate",
                     false_positive_notes=("Frameworks and templates may call eval in a "
                                           "controlled way; confirm that the flow really comes from the request."),
-                    not_observed=["the flow between the input and the sink was not followed"],
+                    not_observed=["the flow between the input and the sink was not followed",
+                                  "reachability and authentication were not verified"],
                     observations={"sink": fn, "occurrences": 1},
                 )
 
@@ -1154,22 +1159,38 @@ class Auditor:
                 continue
             number = line_of(masked, match.start())
             fn = match.group("fn").lower()
+            hibp = fn == "sha1" and bool(re.search(r"pwnedpasswords|haveibeenpwned", text, re.I))
+            if hibp:
+                title = "Fast hash used in a password lookup: sha1 (HIBP k-anonymity)"
+                severity = "low"
+                impact = ("The digest is used for the HIBP k-anonymity range query, not to store the password, "
+                          "and the fast hash is correct for that protocol; the residual risk is logging the digest "
+                          "or the password at debug level; verify the configured log level.")
+                notes = ("This is not a false positive in the algorithm sense; check debug logging of the digest "
+                         "or password.")
+                not_observed = ["the production log level and persistence were not verified"]
+            else:
+                title = f"Fast hash used on a password: {fn}"
+                severity = "medium"
+                impact = ("Fast hash without an adequate salt; leaked passwords can be cracked "
+                          "quickly. Prefer password_hash/password_verify.")
+                notes = ("Confirm the context: a fast hash is correct when it is a lookup, not storage "
+                         "(HIBP k-anonymity, a cache key, an ETag, a checksum). Also check whether the "
+                         "digested value is written to a log at debug level.")
+                not_observed = ["the storage and the password policy were not assessed"]
             self.record(
                 key=(path, "secrets", "weak-hash", fn),
                 path=path,
                 line=number,
                 excerpt=safe_excerpt(line_text(lines, number)),
-                title=f"Fast hash used on a password: {fn}",
+                title=title,
                 category="posture/secrets",
-                severity="medium",
+                severity=severity,
                 confidence="high",
-                impact=("Fast hash without an adequate salt; leaked passwords can be cracked "
-                        "quickly. Prefer password_hash/password_verify."),
+                impact=impact,
                 action="investigate",
-                false_positive_notes=("Confirm the context: a fast hash is correct when it is a lookup, not storage "
-                                      "(HIBP k-anonymity, a cache key, an ETag, a checksum). Also check whether the "
-                                      "digested value is written to a log at debug level."),
-                not_observed=["the storage and the password policy were not assessed"],
+                false_positive_notes=notes,
+                not_observed=not_observed,
                 observations={"algorithm": fn, "variable": var, "occurrences": 1},
             )
 
@@ -1196,8 +1217,9 @@ class Auditor:
             elif kind == "rce":
                 severity, category, action = "critical", "code/rce", "escalate"
                 title = f"Request data reaches an execution sink through a variable: {sink}"
-                impact = ("A variable that receives request data reaches a command or code sink; "
-                          "an attacker can run code or a command on the server.")
+                impact = ("A variable that receives request data reaches an execution sink; if the flow is reachable "
+                          "by an attacker and not otherwise constrained, it can lead to code or command execution "
+                          "on the server; reachability and authentication were not verified.")
             else:
                 severity, category, action = "high", "code/injection", "investigate"
                 title = "Request data reaches a file include through a variable"
@@ -1219,7 +1241,8 @@ class Auditor:
                                       "htmlspecialchars, mysqli_real_escape_string and similar). A custom "
                                       "validator, a prepared statement or a framework helper is not "
                                       "recognized and lowers the risk."),
-                not_observed=["function returns, includes and framework helpers were not followed"],
+                not_observed=["function returns, includes and framework helpers were not followed"] +
+                    (["reachability and authentication were not verified"] if kind == "rce" else []),
                 observations={"sink": sink, "variable": variable,
                               "source_line": origin_line,
                               **({"via": str(flow["via"])}
@@ -1410,7 +1433,8 @@ class Auditor:
             env_match = re.match(r"\s*(?:ENV|ARG)\s+([A-Za-z_]\w*)\s*=\s*(.+?)\s*$", raw)
             if env_match:
                 name, value = env_match.group(1), env_match.group(2).strip().strip("'\"")
-                if is_secret_name(name) and not is_placeholder(value) and not value.startswith("$"):
+                if (is_secret_name(name) and not is_placeholder(value)
+                        and not value.startswith("$") and is_credential_value(name, value)):
                     self.secret_values.add(value)
                     self.record(
                         key=(path, "secrets", name.lower()),
@@ -1490,7 +1514,8 @@ class Auditor:
             if not match:
                 continue
             name, value = match.group(1), match.group(2).strip().strip("'\"")
-            if is_secret_name(name) and not is_placeholder(value) and not value.startswith("$"):
+            if (is_secret_name(name) and not is_placeholder(value)
+                    and not value.startswith("$") and is_credential_value(name, value)):
                 self.secret_values.add(value)
                 if tracked is True:
                     title = f"Literal credential in the tracked environment file: {name}"

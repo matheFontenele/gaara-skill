@@ -352,7 +352,7 @@ python3 "$GAARA_HOME/scripts/runtime_check.py" /var/www/app --cve CVE-2026-11556
 python3 "$GAARA_HOME/scripts/runtime_check.py" /var/www/app --cve-file cve-2026-115560.json
 ```
 
-`runtime_check.py` reads what the repository declares (`Dockerfile`, `config.platform.php`, `.php-version`, `.tool-versions`) and never claims to know what is loaded on the host. A version range such as `^8.1` yields `unknown`, not `not affected`, because the running patch level is what decides. It queries nothing unless `--online` or `--cve` is given.
+`runtime_check.py` reads what the repository declares (`Dockerfile`, `config.platform.php`, `.php-version`, `.tool-versions`) and never claims to know what is loaded on the host. A version range such as `^8.1` yields `unknown`, not `not affected`, because the running patch level is what decides. A declared series without a patch level is `runtime_version_unverified`: severity `low`, confidence `medium`, action `investigate`, with `php -v && php-fpm -i` as the next step; it does not assert that a vulnerable version is installed. `config.platform.php` is a Composer resolution hint, not proof of the executed runtime. It queries nothing unless `--online` or `--cve` is given.
 
 nginx advisories (the running binary and its configuration):
 
@@ -385,7 +385,12 @@ python3 "$GAARA_HOME/scripts/deps_audit.py" /var/www/app --format spdx --output 
 python3 "$GAARA_HOME/scripts/deps_audit.py" /var/www/app --online --format sarif --output /tmp/results.sarif
 # Next assessment, repeat the same scope/sources, save another JSON and compare:
 python3 "$GAARA_HOME/scripts/deps_audit.py" --compare /tmp/before.json /tmp/after.json --format md
+
+# optional: scan the Dockerfile images with an external Trivy binary
+python3 "$GAARA_HOME/scripts/deps_audit.py" /var/www/app --trivy --format md
 ```
+
+The optional `--trivy [PATH]` runs an external Trivy binary per image and turns HIGH/CRITICAL package results into `supply-chain/image-vulnerability`; images that were scanned stop producing the generic "without a layer scan" finding. The binary is not bundled, is never invoked without the flag, and may pull the image into the local Docker cache. A missing binary, a timeout or malformed output is declared in `coverage.not_evaluated` and does not abort the audit.
 
 SBOMs reflect only the recognized inventory; they do not invent hashes, licenses or relationships the scanner did not observe. SARIF exports findings, and the comparison does not prove a change in the deployed environment.
 
@@ -501,7 +506,7 @@ docker build -f tests/sandbox/Dockerfile -t gaara-sandbox .
 docker run --rm --network none gaara-sandbox
 ```
 
-The suite has **495 tests** covering log triage/redaction, incident response, PHP auditing, dependencies, committed secrets, application surface, database exposure, a two-project Next.js corpus, developer-audience rendering, Fail2ban, the approval nonce, the environment doctor and its harness rules, hardening, assessment reports, report validation and saved reports. The sandbox uses `python:3.12-slim`, with no real Fail2ban and no access to the host. Commands, Python version and the current CI run are recorded in [`verification.md`](verification.md).
+The suite has **518 tests** covering log triage/redaction, incident response, PHP auditing (including the credential false positives and the conditional RCE wording), dependencies (including the optional Trivy path), committed secrets, application surface, database exposure, a two-project Next.js corpus, developer-audience rendering, Fail2ban, the approval nonce, the environment doctor and its harness rules, hardening, assessment reports, report validation, saved reports and the precision gate. The sandbox uses `python:3.12-slim`, with no real Fail2ban and no access to the host. Commands, Python version and the current CI run are recorded in [`verification.md`](verification.md).
 
 Hermes smoke test, after installation:
 
@@ -517,6 +522,14 @@ use the gaara skill to analyze tests/corpus/auth-sample.log and tell me whether 
 ```
 
 Confirm in the transcript that the `skill` tool was called and `SKILL.md`/`references/...` were read.
+
+The public-repo precision gate needs two clones and is run before a release:
+
+```bash
+python3 scripts/precision_gate.py --dvwa /tmp/DVWA --firefly /tmp/firefly
+```
+
+It fails when DVWA stops producing its known flows (sensitivity) or Firefly III gains an injection/RCE finding or new high/medium noise (precision). The expectations are pinned in the script and documented in [`verification.md`](verification.md).
 
 Acceptance records live in `tests/expected/`:
 

@@ -45,7 +45,7 @@ The broad question **"does my project have vulnerabilities?"** belongs to this r
 | Network | optional | without it, inventory only; correlation stays "not assessed" |
 | Read access to the project | yes | it never writes to the project |
 | `NVD_API_KEY` | optional | without a key, NVD is queried minimally (cap `--max-nvd`) |
-| Trivy/Grype | optional | without them, the Docker image layer stays "not assessed" |
+| Trivy/Grype | optional | `deps_audit.py --trivy [PATH]` runs Trivy; without it, the Docker image layer stays "not assessed" |
 
 Nothing here requires `sudo`. Nothing here installs a package.
 
@@ -322,7 +322,7 @@ Response for the responsible person: *"I found important advisories in two depen
 
 - It does not detect zero-days or unpublished flaws.
 - It does not prove the absence of vulnerabilities: it proves absence **in the sources consulted**, within the declared coverage.
-- OSV coverage for RPM packages is weak; for Docker images it does not exist in this version.
+- OSV coverage for RPM packages is weak; Docker images are covered only through the optional `--trivy` scan, not by OSV.
 - The lockfile version may differ from what runs in production. If the deployment does not use the lockfile, the result does not apply to the runtime.
 - It does not assess A01 (authorization) or A06 (design) — the two most frequent Top 10 categories.
 - Static analysis covers PHP; JS/Python/Ruby are left out.

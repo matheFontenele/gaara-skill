@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import log_triage as triage  # noqa: E402
 
 SCHEMA_VERSION = triage.SCHEMA_VERSION
-GAARA_VERSION = "3.9.0"
+GAARA_VERSION = "3.10.0"
 EXCERPT_MAX = triage.EXCERPT_MAX
 SEVERITY_RANK = triage.SEVERITY_RANK
 CONFIDENCE_RANK = triage.CONFIDENCE_RANK
@@ -98,7 +98,8 @@ def scan(paths: list[str], max_files: int) -> list[dict[str, Any]]:
                     add(block["php"], rel, text[:text.find('"php"')].count("\n") + 1, "require.php", scope, conf)
             platform_data = data.get("config", {}).get("platform", {})
             if isinstance(platform_data, dict) and isinstance(platform_data.get("php"), str):
-                add(platform_data["php"], rel, max(1, text[:text.find('"php"', text.find('"platform"'))].count("\n") + 1), "config.platform.php", "deploy", "high")
+                # Composer platform.php is a resolution hint, not proof of the executed runtime.
+                add(platform_data["php"], rel, max(1, text[:text.find('"php"', text.find('"platform"'))].count("\n") + 1), "config.platform.php", "deploy", "medium")
         elif name == "composer.lock":
             try: data = json.loads(text)
             except ValueError: continue
@@ -303,10 +304,12 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 if existing is not None:
                     add_evidence(existing, code_evidence)
                     continue
-                finding = make_finding("cve/patch-state", "low", "high", f"The PHP runtime is declared as the {series} series without a patch level (latest is {release['version']})", "The series is declared but the patch level is not, so neither the patch state nor a CVE applicability can be decided from the repository; pin the patch level in the deployment file.", [api_evidence, code_evidence], {"declared": d["version"], "latest": release["version"], "series": series, "release_date": release.get("date"), "tags": release.get("tags", [])})
+                finding = make_finding("cve/patch-state", "low", "medium", f"PHP runtime version is unverified: the {series} series is declared without a patch level", "The repository records the PHP series but not the patch actually loaded; a CVE may or may not apply. This does not assert that an affected version is installed; it is an observability gap. Verify the runtime on the host with `php -v` and `php-fpm -i`.", [api_evidence, code_evidence], {"declared": d["version"], "latest": release["version"], "series": series, "release_date": release.get("date"), "tags": release.get("tags", []), "classification": "runtime_version_unverified", "runtime_verified": False, "declaration": d["locator"]})
+                finding["recommendation"] = {"action": "investigate", "target": "php", "command": "php -v && php-fpm -i | grep -i 'PHP Version'", "requires_approval": False}
+                finding["false_positive_notes"] = "config.platform.php is a Composer resolution hint and does not prove which runtime executes in production."
                 patch_state[series] = finding
                 findings.append(finding)
-                checks.append({"series": series, "declared": d["version"], "latest": release["version"], "verdict": "patch level unknown", "reason": "the declaration omits its patch level", "url": release_url, "retrieved_at": retrieval, "release_date": release.get("date")})
+                checks.append({"series": series, "declared": d["version"], "latest": release["version"], "verdict": "runtime_version_unverified", "reason": "the declaration omits its patch level, so the runtime actually loaded cannot be compared with the latest release", "url": release_url, "retrieved_at": retrieval, "release_date": release.get("date")})
                 continue
             if declared == latest:
                 if (series, d["version"]) not in checked_series:

@@ -568,6 +568,40 @@ class EndToEndTests(unittest.TestCase):
         self.assertTrue(any("A01" in item for item in coverage["not_evaluated"]))
         self.assertTrue(any("Docker" in item for item in coverage["not_evaluated"]))
 
+    def _trivy_stub(self, document: dict) -> str:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        path = Path(temp.name) / "trivy"
+        path.write_text("#!/bin/sh\nprintf '%s' '" + json.dumps(document) + "'\n", encoding="utf-8")
+        path.chmod(0o755)
+        return str(path)
+
+    def test_trivy_scan_adds_image_vulnerability(self) -> None:
+        stub = self._trivy_stub({"Results": [{"Vulnerabilities": [{"VulnerabilityID": "CVE-2099-0001", "PkgName": "libssl", "InstalledVersion": "1.0", "FixedVersion": "1.1", "Severity": "HIGH"}]}]})
+        code, out, _ = run_main([str(CORPUS), "--trivy", stub, "--format", "json"])
+        result = json.loads(out)
+        self.assertIn(code, (0, 3))
+        vuln = [f for f in result["findings"] if f["category"] == "supply-chain/image-vulnerability"]
+        self.assertEqual(len(vuln), 1)
+        self.assertEqual(vuln[0]["severity"], "high")
+        self.assertIn("CVE-2099-0001", vuln[0]["title"])
+        self.assertFalse(any("without a layer scan" in f["title"] for f in result["findings"]))
+        self.assertEqual(da.validate(result), [])
+
+    def test_trivy_empty_scan_removes_generic_finding(self) -> None:
+        stub = self._trivy_stub({"Results": []})
+        _, out, _ = run_main([str(CORPUS), "--trivy", stub, "--format", "json"])
+        result = json.loads(out)
+        self.assertFalse(any(f["category"] == "supply-chain/image-vulnerability" or "without a layer scan" in f["title"] for f in result["findings"]))
+        self.assertTrue(any("Docker" in n and "Trivy" in n for n in result["summary"]["coverage"]["not_evaluated"]))
+
+    def test_trivy_missing_binary_is_declared_not_fatal(self) -> None:
+        code, out, _ = run_main([str(CORPUS), "--trivy", "/nonexistent/trivy", "--format", "json"])
+        result = json.loads(out)
+        self.assertIn(code, (0, 3))
+        self.assertTrue(any("Trivy did not run" in n for n in result["summary"]["coverage"]["not_evaluated"]))
+        self.assertTrue(any("without a layer scan" in f["title"] for f in result["findings"]))
+
     def test_inventory_only_does_not_consult_sources(self) -> None:
         code, out, _ = run_main([str(CORPUS), "--format", "json"])
         result = json.loads(out)

@@ -47,7 +47,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 TOOL = "doctor"
 TOOL_VERSION = "1.0"
 SCHEMA = 1
-GAARA_VERSION = "3.9.0"
+GAARA_VERSION = "3.10.0"
 MIN_PYTHON = (3, 10)
 MAX_VERSION_LINE = 120
 VERSION_TIMEOUT = 6

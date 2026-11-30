@@ -1,6 +1,6 @@
-# Triage notes: four scanner findings
+# Triage notes: five scanner findings
 
-A scanner output is a claim about code, not a verdict about risk. These are four cases that were checked by reading the code, with the exact reason each one landed where it did. They are written down so the next run does not have to redo the reasoning, and so a number in a summary can be traced back to a fact.
+A scanner output is a claim about code, not a verdict about risk. These are five cases that were checked by reading the code, with the exact reason each one landed where it did. They are written down so the next run does not have to redo the reasoning, and so a number in a summary can be traced back to a fact.
 
 ## 1. npm workspace ranges — scanner limitation, fixed in code
 
@@ -16,11 +16,11 @@ A scanner output is a claim about code, not a verdict about risk. These are four
 
 **Check:** each value was read. `APP_KEY=SomeRandomStringOf32CharsExactly` is the upstream placeholder, the testing key is `TestTestTestTest…`, `ADLDAP_PASSWORD_SYNC=false` is a boolean, `DB_PASSWORD=secret_firefly_password` is documentation. `secrets_scan.py` returned 0 because it looks for provider formats (AWS, Stripe, PEM) and skips example files by default.
 
-**Verdict:** false positive for "secret exposed". Both results are compatible: one is a pattern check, the other is a format check. A zero from `secrets_scan.py` means "no recognizable credential format", not "this file is clean".
+**Verdict:** false positive for "secret exposed", **fixed in code in 3.10.0**. `php_audit.py` now rejects values that contain whitespace, requires 12 characters for a non-password credential, and recognizes the upstream placeholders (`SomeRandomStringOf32CharsExactly`, `TestTest…`, `secret_firefly_password`). The `.env` path also applies the value-shape check, so a boolean such as `ADLDAP_PASSWORD_SYNC=false` is not a credential. The same tree now reports **1** finding, not 6. Both results remain compatible: `secrets_scan.py` is a format check; `php_audit.py` is now a pattern-and-shape check, and a zero from either still does not prove the file is clean.
 
 ## 3. `sha1()` in `PwndVerifierV2` — correct use, real log risk
 
-**Scanner:** `php_audit.py` reported `medium` `Fast hash used on a password: sha1`.
+**Scanner:** `php_audit.py` reported `medium` `Fast hash used on a password: sha1` in 3.9.0. In 3.10.0 the same line is `low` and the title names the context.
 
 **Check:** the function implements HIBP k-anonymity. `sha1($password)` is computed locally; only the first 5 characters are sent; the rest is compared against the response. As storage this would be wrong; as a lookup key it is the protocol.
 
@@ -49,6 +49,8 @@ Together, the two debug lines reconstruct the full SHA-1 of the password. `#[Sen
 
 **Verdict:** not a storage vulnerability and not an exploitable condition under the analysed defaults. It is a **latent log-exposure risk**: if a deployment sets `APP_LOG_LEVEL=debug`, the logs contain material for an offline dictionary attack on any password that went through the verifier, for as long as the platform retains `stdout` or the 7-day daily file. Production was not accessed, so the effective level is unknown.
 
+**What the tool now says (3.10.0):** `low` `Fast hash used in a password lookup: sha1 (HIBP k-anonymity)`. The impact says the hash is correct for the protocol and the residual risk is debug logging; `not_observed` records that the production log level and persistence were not verified. It is deliberately not suppressed: a zero would hide the log-level condition, which is the part a human still has to check.
+
 **What would settle it, read-only:** `APP_LOG_LEVEL` in the deployed environment and the retention of the log destination. Nothing in the repository can answer it.
 
 ## 4. `eval()` in DVWA `view_help.php` — flow confirmed, exploit not demonstrated
@@ -69,6 +71,16 @@ Both branches append a fixed suffix, `/help/help.php` or `/help/help.{$locale}.p
 
 **Verdict:** potential, medium confidence. An unsafe construct on an authenticated route, with no demonstrated route from request to executed attacker code. The finding should not be described as "upload → LFI → RCE" without a working path; the tool reports the flow, the analyst supplies the exploitability judgement, and here the judgement is "not shown".
 
+## 5. Declared PHP runtime without a patch level — `runtime_version_unverified`
+
+**Scanner:** `runtime_check.py` reported a `low` `cve/patch-state` finding on Firefly III: `composer.json` requires `php >=8.5` and sets `config.platform.php = 8.5`; the latest 8.5 release was 8.5.13 on 19 Nov 2026.
+
+**Why it is not a vulnerability finding:** `config.platform.php` is a Composer resolution hint. It tells Composer which version to simulate while solving dependencies; it does not prove which PHP the host, image or PHP-FPM master is running. A declared series with no patch level cannot be compared with a CVE range.
+
+**What the tool now says (3.10.0):** category `cve/patch-state`, severity `low`, confidence `medium`, observations `classification: runtime_version_unverified`, action `investigate`, command `php -v && php-fpm -i | grep -i 'PHP Version'`. The title and impact state that no affected version is asserted; this is an observability gap.
+
+**What would settle it, read-only:** the output of `php -v` and `php-fpm -i` on the deployed host, plus the image digest actually running. Nothing in the repository can answer it.
+
 ## Counting rules that go with these cases
 
 | Claim | What the number is |
@@ -76,6 +88,8 @@ Both branches append a fixed suffix, `/help/help.php` or `/help/help.{$locale}.p
 | "521 dependencies" | entries, not unique: 229 runtime + 292 dev. Unique `(ecosystem, name, version)` is 500; runtime unique is 211 (152 Packagist + 59 npm) |
 | "consulted in OSV/KEV/EPSS/NVD" | `deps_audit.py` queries OSV per entry and reads KEV. EPSS and NVD only enrich CVEs that OSV returned; with zero advisories they are not queried at all |
 | "Packagist advisories API" | not part of `deps_audit.py`. If a manual query was made, record it as a separate source with URL and date; it cannot be attributed to the tool's coverage |
+| "DVWA 34 findings" (3.9.0) | 34 = 5/15/14. 3.10.0 reports 31 = 5/12/14 after removing three label/test-token false positives; the taint flows are unchanged |
+| "Firefly 6 findings" (3.9.0) | 6 = 5 high `.env` placeholders + 1 medium HIBP `sha1`. 3.10.0 reports 1 low (the HIBP lookup) |
 | "252 files" (DVWA) | the tree has 281 files; `php_audit.py` read 169 PHP + 2 configuration files (12,965 lines). A different count needs its own command and output |
 | "1,749 PHP files" (Firefly) | matches: 1,749 PHP + 6 configuration, 215,406 lines |
 

@@ -49,7 +49,7 @@ class RuntimeCheckTests(unittest.TestCase):
 
     def test_04_platform_php(self):
         t, p = self.fixture(composer={"config": {"platform": {"php": "8.1.2"}}}); self.addCleanup(t.cleanup)
-        d = rc.scan([str(p)], 50)[0]; self.assertEqual((d["version"], d["scope"], d["confidence"]), ("8.1.2", "deploy", "high"))
+        d = rc.scan([str(p)], 50)[0]; self.assertEqual((d["version"], d["scope"], d["confidence"]), ("8.1.2", "deploy", "medium"))
 
     def test_05_version_files(self):
         t, p = self.fixture(php_version="8.2.1", tools="8.3.1"); self.addCleanup(t.cleanup)
@@ -199,6 +199,30 @@ class RuntimeCheckTests(unittest.TestCase):
         check = next(c for c in self.result(p)["summary"]["checks"] if c.get("cve"))
         self.assertEqual(check["verdict"], "not affected")
         self.assertTrue(check["reason"].endswith("; the support state of this series was not checked (use --online)"))
+
+    def test_28_unpinned_runtime_is_unverified(self):
+        t, p = self.fixture("8.5"); self.addCleanup(t.cleanup)
+        r = self.result(p, cve=False, releases=True)
+        findings = [f for f in r["findings"] if f["category"] == "cve/patch-state"]
+        self.assertEqual(len(findings), 1)
+        f = findings[0]
+        self.assertEqual((f["severity"], f["confidence"]), ("low", "medium"))
+        self.assertEqual(f["recommendation"]["action"], "investigate")
+        self.assertIs(f["recommendation"]["requires_approval"], False)
+        self.assertEqual(f["observations"]["classification"], "runtime_version_unverified")
+        check = next(c for c in r["summary"]["checks"] if c.get("series") == "8.5")
+        self.assertEqual(check["verdict"], "runtime_version_unverified")
+        self.assertNotIn("vulnerable", f["title"] + f["impact"])
+        self.assertNotIn("attacker", f["title"] + f["impact"])
+        self.assertEqual(validate_report.validate_report(r)[0], [])
+
+    def test_29_platform_hint_is_flagged(self):
+        t, p = self.fixture(composer={"config": {"platform": {"php": "8.5"}}}); self.addCleanup(t.cleanup)
+        self.assertEqual(rc.scan([str(p)], 50)[0]["confidence"], "medium")
+        r = self.result(p, cve=False, releases=True)
+        f = next(f for f in r["findings"] if f["category"] == "cve/patch-state")
+        self.assertIn("resolution hint", f["false_positive_notes"])
+        self.assertIn("does not assert", f["impact"])
 
     def test_20_same_version_in_two_files_is_one_finding(self):
         t, p = self.fixture("8.4.27", composer={"require": {"php": "^8.1"},
