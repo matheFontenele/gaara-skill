@@ -11,11 +11,15 @@ All notable changes to Gaara. The format follows Keep a Changelog and semantic v
 - **`package_build.py` is a release builder.** It still produces a reproducible archive and `MANIFEST.sha256`, but no longer verifies a key or a license. `--skip-key-check` is gone.
 - **Installation is `git clone`.** No marketplace, purchased archive, `.sha256` download or licence file is required.
 - **README rewritten for open source.** MIT, Python and CI badges, a Portuguese summary, per-agent clone instructions, and sections for tests and contributions.
+- **Test count: 525 → 479.** The 46 removed tests covered offline licensing, the legal pages and license-specific packaging cases. The 525 figure in 3.7.2 remains the historical count for that release.
 
 ### Added
 
 - `SECURITY.md`, `CONTRIBUTING.md`, issue templates and a pull request template.
 - GitHub Actions workflow running the suite on Python 3.10 and 3.12.
+- `docs/demo.md` — reproducible log-triage walkthrough using the sanitized corpus and fixed `--host`/`--now` values.
+- `docs/architecture.md` — request flow, protected-action flow and security-model summary.
+- `docs/verification.md` — local suite and CI evidence for the current release.
 
 ### Removed
 

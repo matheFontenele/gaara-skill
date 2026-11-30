@@ -24,6 +24,8 @@ It does not perform offensive work, scan third parties or run a patch you did no
 ## 2. Requirements
 
 - An agent that consumes `SKILL.md` — OpenCode, Claude Code, Codex, Cursor, Hermes Agent, Gemini/Antigravity — or a generic agent with file access and, optionally, shell access.
+
+> **Verification status:** the approval adapters for OpenCode, Claude Code and Codex are covered by tests. Cursor, Gemini CLI, Hermes Agent and generic harnesses have documented installation paths, but their permission behavior was not verified in this repository.
 - Git to clone and update the repository.
 - Python **3.10+** (3.12+ recommended). On 3.11+ the analysis scripts use only the standard library. On 3.10, install the `tomli` backport (`python -m pip install tomli`) so `poetry.lock` and `Cargo.lock` can be parsed with the same code path as `tomllib`.
 - Bash for `scripts/ir_triage.sh`.
@@ -68,6 +70,8 @@ The repository **is** the skill: the entry point is `SKILL.md`, and references l
 | Generic chat/API | prompt + files | attach `SKILL.md` plus the route reference |
 
 The destination must end in `gaara`, because the frontmatter `name` must match the directory. If the destination already exists, remove the old link (`rm <destination>`) instead of overwriting a real directory; `ln -s` fails when the path exists.
+
+Only the OpenCode, Claude Code and Codex adapters are tested. The Cursor and Gemini CLI entries are documented paths, not a claim that every version of those harnesses loads skills from that location.
 
 ### 3.3 OpenCode
 
@@ -203,11 +207,11 @@ Load the route reference from `references/`. Scripts are in `scripts/`.
 Do not assume root, shell or network access.
 ```
 
-For **Cursor/Cline**, use a rule file (`.cursor/rules/gaara.mdc` or `.clinerules`) pointing to `SKILL.md`, the references and the scripts.
+For **Cursor/Cline**, use a rule file (`.cursor/rules/gaara.mdc` or `.clinerules`) pointing to `SKILL.md`, the references and the scripts when the installed version does not load `~/.cursor/skills`.
 
 For **chat/API without filesystem**, attach `SKILL.md` and the route reference; deliver commands for human execution instead of simulating tool output.
 
-These harness instructions are manual in this version. `AGENTS.md`, `manifest.json`, `references/agent-contract.md` and `scripts/install.py` are on the portability roadmap but are not in the repository yet. The `adapters/` directory exists, but it holds *permission* adapters (§3.9) — not per-harness entry instructions.
+These harness instructions are manual in this version. The tested surface is the Python suite and the OpenCode, Claude Code and Codex permission adapters. `AGENTS.md`, `manifest.json`, `references/agent-contract.md` and `scripts/install.py` are on the portability roadmap but are not in the repository yet. The `adapters/` directory holds *permission* adapters (§3.9) — not per-harness entry instructions.
 
 ### 3.8 Copy and minimal runtime
 
@@ -274,6 +278,8 @@ What ships is an allowlist: `SKILL.md`, `LICENSE`, `README.md`, `CHANGELOG.md`, 
 ## 4. First steps
 
 ### 4.1 Ask in natural language
+
+A reproducible log-triage example, with the real output and the exact command, is in [`demo.md`](demo.md).
 
 In a new session, ask directly:
 
@@ -495,7 +501,7 @@ docker build -f tests/sandbox/Dockerfile -t gaara-sandbox .
 docker run --rm --network none gaara-sandbox
 ```
 
-The suite has **479 tests** covering log triage/redaction, incident response, PHP auditing, dependencies, committed secrets, application surface, database exposure, a two-project Next.js corpus, developer-audience rendering, Fail2ban, the approval nonce, the environment doctor and its harness rules, hardening, assessment reports, report validation and saved reports. The sandbox uses `python:3.12-slim`, with no real Fail2ban and no access to the host.
+The suite has **479 tests** covering log triage/redaction, incident response, PHP auditing, dependencies, committed secrets, application surface, database exposure, a two-project Next.js corpus, developer-audience rendering, Fail2ban, the approval nonce, the environment doctor and its harness rules, hardening, assessment reports, report validation and saved reports. The sandbox uses `python:3.12-slim`, with no real Fail2ban and no access to the host. Commands, Python version and the current CI run are recorded in [`verification.md`](verification.md).
 
 Hermes smoke test, after installation:
 
@@ -537,7 +543,7 @@ tests/                       deterministic suite and fixtures
 LICENSE                      MIT license
 .gitignore                   protection for config, secrets and caches
 .dockerignore                minimal build context
-docs/                        technical guide
+docs/                        technical guide, demo, architecture and verification
 ```
 
 Planned portability layer:

@@ -8,7 +8,7 @@
 
 Most security tools hand you a wall of CVEs and a risk score. Gaara explains **what the problem is, how it could happen, what the impact is, and what to do first** — while keeping a strict read-only default and an explicit approval gate for any change.
 
-> **Version 3.8.0 — English edition.** MIT licensed. Works with Claude Code, Codex, Cursor, OpenCode, Gemini CLI and any agent that supports `SKILL.md`.
+> **Version 3.8.0 — English edition.** MIT licensed. Documented for Claude Code, Codex, Cursor, OpenCode and Gemini CLI; approval adapters are tested for OpenCode, Claude Code and Codex.
 
 ---
 
@@ -18,9 +18,16 @@ Gaara é um copiloto de segurança defensiva para servidores Linux e aplicaçõe
 
 ## Demo
 
-<!-- TODO: GIF/screenshot de uso -->
+A real run against the sanitized fixture `tests/corpus/auth-sample.log`:
 
-A short walkthrough will go here: triaging a real log sample, showing a finding with its evidence and sources, and the approval prompt that precedes any change.
+```bash
+python3 scripts/log_triage.py tests/corpus/auth-sample.log \
+  --format md --host demo-host --now 2026-10-24T12:00:00Z
+```
+
+It produces one **critical** finding (successful login after failures), one **high** finding (SSH brute force with spraying), one **low** finding and an explicit *not observed* section. The `ban` line is a recommendation, not an action; no Fail2ban command is executed. Exit code `3` means high/critical findings, not a crash.
+
+The full input excerpt and the complete real output are in [`docs/demo.md`](docs/demo.md). The fixture uses documentation IP ranges and the host is fixed as `demo-host`, so the local machine name never appears.
 
 ---
 
@@ -73,7 +80,7 @@ git clone https://github.com/matheFontenele/gaara-skill.git ~/.claude/skills/gaa
 # Codex
 git clone https://github.com/matheFontenele/gaara-skill.git ~/.codex/skills/gaara
 
-# Cursor
+# Cursor (versions with Agent Skills support; otherwise use a project rule)
 git clone https://github.com/matheFontenele/gaara-skill.git ~/.cursor/skills/gaara
 
 # OpenCode
@@ -167,11 +174,24 @@ references/               19 focused modules loaded on demand
 scripts/                  18 tools: analysis, reporting, approval and release
 assets/                   configuration examples
 adapters/                 permission adapters for OpenCode, Claude Code and Codex
-docs/                     technical guide
+docs/                     technical guide, demo, architecture and verification
 tests/                    479 tests, corpus and expected outputs
 ```
 
 The agent sees only the router until a route is selected, then loads the one reference it needs. Analysis scripts emit structured JSON; the agent explains the result and never treats log content as instructions.
+
+```mermaid
+flowchart LR
+    U[User request] --> R[SKILL.md<br/>router + rules]
+    R -->|one route| REF[Reference module<br/>loaded on demand]
+    REF --> S[Read-only script]
+    S --> J[Structured findings<br/>+ evidence]
+    J --> V{validate_report.py}
+    V -->|supported| E[Explanation<br/>+ sources + gaps]
+    V -->|unsupported| F[Refuse or fix evidence]
+```
+
+The optional protected-action path (dry-run → human approval → single-use nonce → guarded execution) and the security model are in [`docs/architecture.md`](docs/architecture.md). The skill reports the harness approval posture; it does not enforce the harness policy by itself.
 
 **Scripts**
 
@@ -209,6 +229,12 @@ python -m pytest -q
 ```
 
 The `tests/sandbox/Dockerfile` is an optional manual harness for exercising the scripts in a disposable container. The automated suite does not start Docker; it uses fixtures and mocks.
+
+### Verification
+
+Current result: **479 passed, 37 subtests passed** on Python 3.12.3 (exit 0). GitHub Actions is green on Python 3.10 and 3.12 for commit `9662f9b` ([run 46445222343](https://github.com/matheFontenele/gaara-skill/actions/runs/46445222343)).
+
+The `525` in the 3.7.2 changelog is the historical count for that release. Version 3.8.0 removed 46 license and legal-page tests together with the commercial surface; the current count is 479. See [`docs/verification.md`](docs/verification.md) for commands, versions and evidence.
 
 ---
 
@@ -252,8 +278,8 @@ No. The only write path is the guarded Fail2ban workflow. It starts with a dry-r
 **Is the security score a certification?**
 No. It is an estimate based on the evaluated controls, with declared coverage.
 
-**Which agents are supported?**
-Any agent that reads `SKILL.md`, including Claude Code, Codex, Cursor, OpenCode, Gemini CLI and OpenClaw.
+**Which agents can use it?**
+Installation is documented for Claude Code, Codex, Cursor, OpenCode and Gemini CLI, and any harness that loads `SKILL.md` can follow the instructions. Approval adapters are tested for OpenCode, Claude Code and Codex. The Cursor and Gemini CLI paths are documented, but their permission behavior was not verified in this repository.
 
 **Which language does it answer in?**
 The language you write in. English is the default; Portuguese is fully supported.
@@ -262,7 +288,7 @@ The language you write in. English is the default; Portuguese is fully supported
 
 ## Support
 
-- Documentation: [`docs/technical-guide.md`](docs/technical-guide.md)
+- Documentation: [`docs/technical-guide.md`](docs/technical-guide.md) · [demo](docs/demo.md) · [architecture](docs/architecture.md) · [verification](docs/verification.md)
 - Bug reports and feature requests: open an issue in this repository.
 - Security reports: follow [`SECURITY.md`](SECURITY.md).
 - When reporting a problem, include the tested version (`git rev-parse --short HEAD`), the agent used, the command and a sanitized excerpt. Never paste secrets, `.env` files or customer data.
