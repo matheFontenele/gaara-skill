@@ -2,7 +2,7 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
-## [Unreleased]
+## [3.9.0] — 2026-11-30
 
 ### Added
 
