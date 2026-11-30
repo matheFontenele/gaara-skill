@@ -830,7 +830,9 @@ class Auditor:
                 impact=("Fast hash without an adequate salt; leaked passwords can be cracked "
                         "quickly. Prefer password_hash/password_verify."),
                 action="investigate",
-                false_positive_notes="Confirm whether the variable is really a password and not a checksum.",
+                false_positive_notes=("Confirm the context: a fast hash is correct when it is a lookup, not storage "
+                                      "(HIBP k-anonymity, a cache key, an ETag, a checksum). Also check whether the "
+                                      "digested value is written to a log at debug level."),
                 not_observed=["the storage and the password policy were not assessed"],
                 observations={"algorithm": fn, "variable": var, "occurrences": 1},
             )

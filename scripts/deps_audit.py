@@ -37,6 +37,7 @@ Output contract: references/finding-schema.md (schema_version 1.2).
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import hashlib
 import json
 import os
@@ -435,6 +436,66 @@ def parse_package_lock(path: Path) -> list[Package]:
 
     walk(data.get("dependencies") or {}, "runtime")
     return packages
+
+
+@dataclass
+class NpmWorkspaces:
+    """What an npm lockfile says it resolves for the workspaces it declares."""
+
+    members: set[str] = field(default_factory=set)
+    resolved: dict[str, set[str]] = field(default_factory=dict)
+
+
+def parse_package_lock_workspaces(path: Path) -> NpmWorkspaces:
+    """Read the workspace members and their resolved names from package-lock.json.
+
+    An npm workspace keeps its ranges (^1.2) in the member directory, while the
+    lockfile that resolves them usually lives at the repository root. Reading
+    the lock alone cannot tell which ranges it satisfies, and reading the
+    member alone cannot tell the installed version. The lock records both, so
+    the two are correlated here instead of being reported as unresolved.
+    """
+    data = json.loads(_read(path))
+    entries = data.get("packages")
+    result = NpmWorkspaces()
+    if not isinstance(entries, dict):
+        return result
+    root_entry = entries.get("")
+    root_entry = root_entry if isinstance(root_entry, dict) else {}
+    patterns = root_entry.get("workspaces") or []
+    if isinstance(patterns, dict):
+        patterns = patterns.get("packages") or []
+    patterns = [str(p).strip().rstrip("/") for p in patterns if isinstance(p, str)]
+    patterns = [p for p in patterns if p]
+    if not patterns:
+        return result
+    # npm records each workspace member as a key without node_modules in it
+    for location in entries:
+        if not isinstance(location, str) or not location:
+            continue
+        if location.startswith("node_modules/") or "/node_modules/" in location:
+            continue
+        if any(location == pattern or fnmatch.fnmatchcase(location, pattern)
+               for pattern in patterns):
+            result.members.add(location)
+            result.resolved.setdefault(location, set())
+    if not result.members:
+        return result
+    for location, info in entries.items():
+        if not isinstance(location, str) or not isinstance(info, dict):
+            continue
+        if not info.get("version"):
+            continue
+        if location.startswith("node_modules/"):
+            directory, name = "", location[len("node_modules/"):]
+        elif "/node_modules/" in location:
+            directory, _, name = location.partition("/node_modules/")
+        else:
+            continue
+        if directory and directory not in result.members:
+            continue
+        result.resolved.setdefault(directory, set()).add(name)
+    return result
 
 
 _YARN_V1_HEADER = re.compile(r"^([^\s#].*):\s*$")
@@ -986,6 +1047,9 @@ def build_inventory(root: Path, paths: Iterable[Path]) -> Inventory:
         ]
     pnpm_locks = {Path(m.path).parent.as_posix(): parse_pnpm_importers(root / m.path)
                   for m in inventory.manifests if m.fmt == "pnpm-lock.yaml" and m.parsed}
+    npm_locks = {Path(m.path).parent.as_posix(): parse_package_lock_workspaces(root / m.path)
+                 for m in inventory.manifests if m.fmt == "package-lock.json" and m.parsed}
+    npm_locks = {key: lock for key, lock in npm_locks.items() if lock.members}
     remaining = []
     for package in inventory.unpinned:
         source = Path(package.source)
@@ -999,6 +1063,13 @@ def build_inventory(root: Path, paths: Iterable[Path]) -> Inventory:
             if lock_dir in pnpm_locks:
                 project = source.parent.relative_to(directory).as_posix() or "."
                 if package.name in pnpm_locks[lock_dir].get(project, set()):
+                    resolved = True
+                    break
+            npm_lock = npm_locks.get(lock_dir)
+            if npm_lock is not None:
+                member = source.parent.relative_to(directory).as_posix()
+                if member in npm_lock.members and package.name in (
+                        npm_lock.resolved.get("", set()) | npm_lock.resolved.get(member, set())):
                     resolved = True
                     break
             if directory == Path(".") or directory == root:
@@ -1017,6 +1088,19 @@ def _display(path: Path, root: Path) -> str:
         return str(path.resolve().relative_to(root.resolve()))
     except ValueError:
         return str(path)
+
+
+def git_commit(root: Path) -> str | None:
+    """Best-effort read of the scanned tree's commit, so a report is reproducible."""
+    try:
+        out = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"],
+                             capture_output=True, text=True, timeout=10, check=False)
+    except (subprocess.SubprocessError, OSError):
+        return None
+    commit = out.stdout.strip()
+    if out.returncode != 0 or not re.fullmatch(r"[0-9a-f]{7,64}", commit):
+        return None
+    return commit
 
 
 def os_packages() -> list[Package]:
@@ -1773,6 +1857,19 @@ def inventory_records(inventory: Inventory) -> list[dict[str, Any]]:
     ))
 
 
+def _unique_by_ecosystem(packages: list[Package]) -> dict[str, int]:
+    """Unique dependency count per ecosystem, so entries vs unique can be reconciled."""
+    counts: dict[str, int] = {}
+    seen: set[tuple[str, str, str]] = set()
+    for package in packages:
+        identity = (package.ecosystem, package.name.lower(), package.version)
+        if identity in seen:
+            continue
+        seen.add(identity)
+        counts[package.ecosystem] = counts.get(package.ecosystem, 0) + 1
+    return dict(sorted(counts.items()))
+
+
 def build_result(*, inventory: Inventory, hits: list[Hit], sources: list[SourceMeta],
                  root: Path, paths: list[Path], limits: dict[str, Any],
                  now: datetime, host: str, scan_id: str, queried: int,
@@ -1780,7 +1877,8 @@ def build_result(*, inventory: Inventory, hits: list[Hit], sources: list[SourceM
                   internet_exposed: bool, epss_threshold: float,
                   max_findings: int, online: bool, manifests_skipped_examples: int = 0,
                   manifests_skipped_tests: int = 0,
-                  dependencies_dev_excluded: int = 0) -> dict[str, Any]:
+                  dependencies_dev_excluded: int = 0,
+                  target_commit: str | None = None) -> dict[str, Any]:
     findings = inventory_findings(inventory, root)
     retrieved_at = next((s.retrieved_at for s in sources
                          if s.name.startswith("OSV") and s.retrieved_at), None)
@@ -1854,6 +1952,9 @@ def build_result(*, inventory: Inventory, hits: list[Hit], sources: list[SourceM
         "manifests_parsed": sum(1 for m in inventory.manifests if m.parsed),
         "manifests_failed": sum(1 for m in inventory.manifests if not m.parsed),
         "dependencies": len(inventory.packages),
+        "dependencies_unique": len({(p.ecosystem, p.name.lower(), p.version)
+                                    for p in inventory.packages}),
+        "dependencies_unique_by_ecosystem": _unique_by_ecosystem(inventory.packages),
         "dependencies_unpinned": len(inventory.unpinned),
         "dependencies_resolved_by_workspace_lock": inventory.ranges_resolved_by_workspace_lock,
         "dependencies_dev_excluded": dependencies_dev_excluded,
@@ -1912,6 +2013,7 @@ def build_result(*, inventory: Inventory, hits: list[Hit], sources: list[SourceM
             "id": scan_id,
             "tool": TOOL,
             "project": root.name,
+            "target_commit": target_commit,
             "host": host,
             "started_at": iso(now),
             "finished_at": iso(now),
@@ -2289,6 +2391,7 @@ def render_markdown(result: dict[str, Any]) -> str:
         "",
         f"**Project:** {scan.get('project') or 'not provided'}",
         f"**Analysis host:** {scan['host']}",
+        *([f"**Commit:** {scan['target_commit']}"] if scan.get('target_commit') else []),
         f"**Verdict:** {summary['verdict']}",
         f"**Findings:** " + " · ".join(
             f"{SEVERITY_LABEL[k].lower()} {v}" for k, v in summary["counts"].items()) +
@@ -2302,7 +2405,11 @@ def render_markdown(result: dict[str, Any]) -> str:
         f"| Manifests parsed | {coverage.get('manifests_parsed', 0)} |",
         f"| Manifests failed | {coverage.get('manifests_failed', 0)} |",
         f"| Dependencies identified | {coverage.get('dependencies', 0)} |",
+        f"| Dependencies unique (ecosystem + name + version) | {coverage.get('dependencies_unique', coverage.get('dependencies', 0))} |",
         f"| Without a resolved version | {coverage.get('dependencies_unpinned', 0)} |",
+        *([f"| Ranges resolved by a workspace lockfile | "
+           f"{coverage['dependencies_resolved_by_workspace_lock']} |"]
+          if coverage.get("dependencies_resolved_by_workspace_lock") else []),
         f"| Queried at the sources | {coverage.get('queried', 0)} |",
         f"| Dependency entries with an advisory | {coverage.get('with_advisory', 0)} |",
         *([f"| Dev-scope packages not evaluated (--include-dev) | "
@@ -2667,6 +2774,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         online=args.online,
         manifests_skipped_examples=skipped_examples, manifests_skipped_tests=skipped_tests,
         dependencies_dev_excluded=dev_excluded,
+        target_commit=git_commit(root),
     )
 
     errors = validate(result)

@@ -2,6 +2,24 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [Unreleased]
+
+### Fixed
+
+- **npm workspace ranges are resolved by the ancestor `package-lock.json`.** `deps_audit.py` understood pnpm importers but not npm workspaces, so every range declared in a workspace member was reported as an unpinned dependency even when the root lockfile had installed it. On `firefly-iii` (commit `cb8f968`) that was 33 false positives and a `medium` finding that made the verdict `attention`; the run is now `stable` with `dependencies_resolved_by_workspace_lock: 33`. Covered by three tests in `tests/test_deps_audit_npm.py`.
+
+- **Fast-hash false-positive note names the legitimate contexts.** `php_audit.py` no longer asks only "is this a password and not a checksum": it names lookup hashing (HIBP k-anonymity, cache key, ETag, checksum) and points at debug-level logging of the digest, which is the real risk when a fast hash is correct.
+
+### Added
+
+- `dependencies_unique` and `dependencies_unique_by_ecosystem` in the coverage block, so entries and unique dependencies can be reconciled: a package present in both the application lockfile and a committed CI lockfile is one unique dependency and two entries.
+- The scanned commit is recorded in `scan.target_commit` (best effort, read-only) when the target is a git work tree, and shown in the Markdown header.
+
+### Documentation
+
+- `references/vuln-sources.md` states the query model: OSV decides affectedness per inventory entry, KEV is a catalog read, and EPSS/NVD only enrich CVEs that OSV returned — a zero-advisory run must not be described as "checked against four sources".
+- `references/appsec-assessment.md`, `references/report-templates.md` and `docs/technical-guide.md` describe npm workspace resolution and the entries-versus-unique distinction.
+
 ## [3.8.0] — 2026-11-30
 
 ### Changed
