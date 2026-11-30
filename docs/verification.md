@@ -31,12 +31,12 @@ python -m pip install tomli
 
 ## GitHub Actions
 
-- **Run:** [46445222343](https://github.com/matheFontenele/gaara-skill/actions/runs/46445222343)
-- **Commit:** `9662f9b`
+- **Run:** [46460547321](https://github.com/matheFontenele/gaara-skill/actions/runs/46460547321) (PR #1)
+- **Commit:** `cb750c3`
 - **Result:** green
 - **Jobs:** `test (3.10)` and `test (3.12)`
 
-The last published run covers `9662f9b`. The npm workspace fix above is local to branch `fix/npm-workspace-resolution` and has not been pushed; its CI run is reported after the push.
+The run covers `cb750c3`, the head of `fix/npm-workspace-resolution` when the PR was opened. A later commit that only edits Markdown does not change the test count; rerun the commands above on the commit you are reviewing.
 
 The workflow installs `tomli` only on Python 3.10; Python 3.11+ uses the standard library `tomllib`. It does not start Docker. The `tests/sandbox/Dockerfile` is an optional manual harness, not part of the automated suite.
 
