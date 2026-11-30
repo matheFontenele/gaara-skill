@@ -20,7 +20,7 @@ python -m pip install pytest
 python -m pytest -q
 ```
 
-The analysis scripts use only the Python standard library (3.10+). No network access is required for the test suite, and no test starts Docker. The optional sandbox is documented in [`docs/technical-guide.md`](docs/technical-guide.md).
+The analysis scripts use only the Python standard library on 3.11+. On 3.10, install `tomli` for the TOML manifests. No network access is required for the test suite, and no test starts Docker. The optional sandbox is documented in [`docs/technical-guide.md`](docs/technical-guide.md).
 
 Run a focused file while you work:
 
@@ -30,7 +30,7 @@ python -m pytest -q tests/test_log_triage.py
 
 ## Code style
 
-- Python 3.10+, standard library only for shipped scripts. Do not add a runtime dependency.
+- Python 3.10+, standard library only on 3.11+. Do not add a runtime dependency; `tomli` is the documented optional backport for 3.10.
 - Match the existing style: type hints on public functions, `from __future__ import annotations`, small functions, explicit exit codes and messages on stderr.
 - Tests use `unittest` classes and run under `pytest`; add a regression test for every behavior change.
 - Analysis scripts stay **read-only** unless the change is inside the guarded Fail2ban path. Never add an implicit write, a network call without `--online`, or a destructive default.
@@ -59,7 +59,7 @@ Playbooks live in `references/`. Follow [`references/EXTENDING.md`](references/E
 ## Review checklist
 
 - [ ] Read-only default and human-approval gate preserved.
-- [ ] No new runtime dependency; Python 3.10+ compatible.
+- [ ] No new runtime dependency beyond the optional `tomli` backport on 3.10; Python 3.10+ compatible.
 - [ ] Tests added or updated, and `python -m pytest -q` passes.
 - [ ] No secrets, real logs, personal data or customer names in code, tests or fixtures.
 - [ ] Sources and retrieval dates present for external claims.

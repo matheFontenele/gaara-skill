@@ -59,8 +59,11 @@ from typing import Any, Callable, Iterable, Sequence
 
 try:  # Python 3.11+
     import tomllib
-except ModuleNotFoundError:  # pragma: no cover - older environment
-    tomllib = None  # type: ignore[assignment]
+except ModuleNotFoundError:  # pragma: no cover - Python 3.10
+    try:
+        import tomli as tomllib  # type: ignore[no-redef]
+    except ModuleNotFoundError:
+        tomllib = None  # type: ignore[assignment]
 
 SCHEMA_VERSION = "1.2"
 SCRIPT_ORIGIN = "script"
@@ -551,7 +554,7 @@ def parse_requirements(path: Path) -> list[Package]:
 
 def _toml_packages(path: Path, ecosystem: str) -> list[Package]:
     if tomllib is None:
-        raise ValueError("tomllib requer Python 3.11+")
+        raise ValueError("no TOML parser available; install `tomli` on Python 3.10")
     data = tomllib.loads(_read(path))
     text = _read(path)
     packages: list[Package] = []

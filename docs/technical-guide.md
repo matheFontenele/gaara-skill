@@ -25,7 +25,7 @@ It does not perform offensive work, scan third parties or run a patch you did no
 
 - An agent that consumes `SKILL.md` — OpenCode, Claude Code, Codex, Cursor, Hermes Agent, Gemini/Antigravity — or a generic agent with file access and, optionally, shell access.
 - Git to clone and update the repository.
-- Python **3.10+** (3.12+ recommended). All analysis scripts use only the standard library. `poetry.lock` and `Cargo.lock` require 3.11+ (`tomllib`).
+- Python **3.10+** (3.12+ recommended). On 3.11+ the analysis scripts use only the standard library. On 3.10, install the `tomli` backport (`python -m pip install tomli`) so `poetry.lock` and `Cargo.lock` can be parsed with the same code path as `tomllib`.
 - Bash for `scripts/ir_triage.sh`.
 - Optional: `NVD_API_KEY` to enrich CVSS in batches without hitting the NIST rate limit.
 - Optional: Fail2ban, Docker, `sshd`, `ufw`, `nft`, `iptables` and `ss`, depending on what you want to audit.

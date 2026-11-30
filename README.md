@@ -39,7 +39,7 @@ A short walkthrough will go here: triaging a real log sample, showing a finding 
 - **Agent-skill architecture.** A single router (`SKILL.md`) loads 19 focused references on demand, keeping the context window small while covering logs, CVEs, PHP, hardening, application surface and incident response.
 - **Safety by construction.** Analysis is read-only; the only write path is a guarded Fail2ban workflow with allowlist, TTL, anti-lockout checks and rollback. A change needs a single-use nonce minted by a human in their own terminal.
 - **Evidence over assertion.** Findings carry origin, a file/line locator, quoted evidence, a primary-source URL and a retrieval date. `validate_report.py` refuses a report that cannot support its claims.
-- **Standard library only.** 17 Python tools and one shell collector, no runtime dependencies, Python 3.10+.
+- **Standard library only on Python 3.11+.** 17 Python tools and one shell collector. On Python 3.10, the optional `tomli` backport is the only extra package, and only for TOML manifests.
 - **Tested like a product.** 479 tests plus golden outputs and a two-project corpus; CI runs Python 3.10 and 3.12.
 - **Reproducible releases.** `package_build.py` produces byte-identical archives with a `MANIFEST.sha256`.
 
@@ -92,7 +92,7 @@ Verify the result, then start a **new session** and ask in natural language:
 test -f ~/.claude/skills/gaara/SKILL.md && echo "Gaara installed"
 ```
 
-Requirements: Python 3.10+ and standard Linux tools. No root is required for read-only analysis. The analysis scripts use only the Python standard library; `pytest` is needed only to run the test suite.
+Requirements: Python 3.10+ and standard Linux tools. No root is required for read-only analysis. Python 3.11+ uses only the standard library; on 3.10, install `tomli` (`python -m pip install tomli`) to read `poetry.lock` and `Cargo.lock`. `pytest` is needed only to run the test suite.
 
 ---
 

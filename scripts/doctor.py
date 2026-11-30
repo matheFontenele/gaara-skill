@@ -422,9 +422,13 @@ def check_codex() -> dict[str, Any]:
     entry["sources"] = [str(path)]
     try:
         import tomllib
-    except ImportError:  # Python 3.10
-        entry["reason"] = "tomllib is unavailable on this Python; cannot read config.toml"
-        return entry
+    except ImportError:  # pragma: no cover - Python 3.10
+        try:
+            import tomli as tomllib  # type: ignore[no-redef]
+        except ImportError:
+            entry["reason"] = ("no TOML parser available; install `tomli` on "
+                               "Python 3.10 to read config.toml")
+            return entry
     try:
         config = tomllib.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
