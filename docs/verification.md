@@ -33,12 +33,12 @@ python -m pip install tomli
 
 ## GitHub Actions
 
-- **Run:** [46487948766](https://github.com/matheFontenele/gaara-skill/actions/runs/46487948766) (`main`, 3.9.0)
-- **Commit:** `d52d2ff`
+- **3.10.0 run:** [46494473514](https://github.com/matheFontenele/gaara-skill/actions/runs/46494473514) (PR #3)
+- **3.10.0 commit:** `4477339`
 - **Result:** green
 - **Jobs:** `test (3.10)` and `test (3.12)`
 
-The 3.10.0 branch is validated locally at 518 tests; its CI run is linked when the pull request is opened. The workflow installs `tomli` only on Python 3.10 and does not start Docker. The `tests/sandbox/Dockerfile` is an optional manual harness, not part of the automated suite.
+The released 3.9.0 run is [46487948766](https://github.com/matheFontenele/gaara-skill/actions/runs/46487948766) on `d52d2ff`, also green on 3.10 and 3.12. The workflow installs `tomli` only on Python 3.10 and does not start Docker. The `tests/sandbox/Dockerfile` is an optional manual harness, not part of the automated suite.
 
 ## Precision gate
 
