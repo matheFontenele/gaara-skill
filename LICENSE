@@ -1,131 +1,21 @@
-GAARA — COMMERCIAL LICENSE
-Version 2.0 — effective 19 November 2026
-Copyright (c) 2026 Matheus Fontenele. All rights reserved.
+MIT License
 
-This license governs the use of the Gaara skill, including its instructions,
-reference files, scripts, tests, assets, documentation and any update supplied
-under it (the "Product"). By installing or using the Product, the Licensee
-accepts these terms. Where the purchase page or order confirmation states a
-different edition, seat count, price or update period, that statement prevails
-over the defaults in sections 1 and 5.
+Copyright (c) 2026 Matheus Fontenele
 
-1. DEFINITIONS
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-  a) "Licensee" means the individual or legal entity that acquired the
-     Product and is named in the order.
-  b) "Seat" means one individual permitted to install and use the Product.
-     A contractor, freelancer or employee of the Licensee occupies a Seat
-     while using the Product.
-  c) "Organization" means the Licensee and the legal entities it controls,
-     or that control it, as of the date of purchase.
-  d) "Output" means reports, findings, notes and other material produced by
-     running the Product.
-  e) "Update Period" means the twelve months following the purchase date,
-     unless the order states otherwise.
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
 
-2. GRANT OF LICENSE
-
-Subject to payment of the applicable fee and to the terms below, the Licensor
-grants the Licensee a non-exclusive, non-transferable, non-sublicensable,
-worldwide license to:
-
-  a) install and use the Product for the number of Seats stated in the order;
-  b) use the Product on systems owned or controlled by the Licensee, or on
-     systems the Licensee is authorized to administer;
-  c) use the Product in the Licensee's professional services, including
-     assessing client environments, provided the Product itself is not
-     transferred to the client;
-  d) make copies for backup, testing and internal deployment within the same
-     Organization, provided every copy remains subject to this license;
-  e) modify the Product for the Licensee's internal use. Modified versions
-     remain subject to this license and may not be distributed.
-
-Unless the order states otherwise, a single purchase grants one Seat for one
-individual. Organizations needing more Seats acquire them from the Licensor.
-
-3. RESTRICTIONS
-
-The Licensee may not:
-
-  a) sell, resell, sublicense, rent, lease, lend or otherwise distribute the
-     Product or any substantial portion of it;
-  b) publish the Product, in whole or in part, in a public repository,
-     marketplace, course, book, newsletter, prompt library or similar channel;
-  c) provide the Product to third parties as a standalone product, as part of
-     a competing product or service, or as a hosted service that exposes its
-     instructions or scripts to third parties;
-  d) remove or alter copyright, license or attribution notices;
-  e) use the Product to perform offensive security work, to attack systems
-     without authorization, or in violation of applicable law;
-  f) represent the Product as a certification, an audit opinion, or evidence
-     that a system, application or organization is secure.
-
-4. OWNERSHIP
-
-The Product is licensed, not sold. The Licensor retains all right, title and
-interest in the Product, including all intellectual property rights. No rights
-are granted except as expressly stated in this license.
-
-The Licensee owns its Output and may deliver it to its clients and use it
-commercially, provided the Output does not reproduce the Product's
-instructions or source code in a form that lets a third party use the Product
-without a license. Attribution is not required in the Output.
-
-5. UPDATES AND SUPPORT
-
-During the Update Period, the Licensee receives the updates the Licensor
-publishes for the edition purchased, through the channel used for the original
-purchase. After the Update Period ends, the Licensee may continue to use the
-last version received, for as long as this license remains in effect. Continued
-access to new updates requires a new purchase or renewal, where offered.
-
-The Licensor is not obligated to release updates, to add capabilities, or to
-maintain compatibility with any particular operating system, agent,
-programming language or third-party service. Support is provided through the
-channel stated on the purchase page and covers installation and defects in the
-Product, not the Licensee's infrastructure.
-
-6. NO WARRANTY; NO SECURITY GUARANTEE
-
-THE PRODUCT IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE, ACCURACY AND NON-INFRINGEMENT. THE PRODUCT
-PROVIDES SECURITY GUIDANCE AND AUTOMATED ANALYSIS OVER A LIMITED, DECLARED
-SCOPE. IT DOES NOT DETECT EVERY WEAKNESS, DOES NOT VERIFY EXPLOITABILITY AND
-DOES NOT CERTIFY THAT ANY SYSTEM IS SECURE OR FREE OF VULNERABILITIES. A REPORT
-WITH NO FINDINGS MEANS ONLY THAT THE CHECKS DESCRIBED IN THAT REPORT FOUND
-NOTHING. SECURITY DECISIONS, REMEDIATION AND THEIR CONSEQUENCES REMAIN THE
-RESPONSIBILITY OF THE LICENSEE.
-
-7. LIMITATION OF LIABILITY
-
-TO THE MAXIMUM EXTENT PERMITTED BY LAW, THE LICENSOR SHALL NOT BE LIABLE FOR
-ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL OR PUNITIVE DAMAGES, NOR FOR
-ANY LOSS OF DATA, PROFITS, REVENUE, BUSINESS OR GOODWILL, NOR FOR ANY DAMAGE
-RESULTING FROM ACTIONS THE LICENSEE OR A THIRD PARTY TAKES BASED ON THE
-OUTPUT, INCLUDING CHANGES MADE TO PRODUCTION SYSTEMS. THE LICENSOR'S TOTAL
-LIABILITY UNDER THIS LICENSE SHALL NOT EXCEED THE AMOUNT PAID BY THE LICENSEE
-FOR THE PRODUCT IN THE TWELVE MONTHS PRECEDING THE CLAIM.
-
-8. TERMINATION
-
-This license terminates automatically if the Licensee breaches any of its
-terms, including exceeding the number of Seats purchased. On termination, the
-Licensee must stop using the Product and delete all copies in its possession or
-control. Sections 3, 4, 6, 7 and 9 survive termination.
-
-9. GENERAL
-
-This license is governed by the laws of the Federative Republic of Brazil.
-The parties submit to the exclusive jurisdiction of the courts of the
-Licensee's domicile for individuals, or of the Licensor's registered address
-for organizations, unless mandatory law provides otherwise. If any provision
-is held unenforceable, the remaining provisions remain in effect and the
-unenforceable provision is replaced by one that reflects its intent. This
-license is the entire agreement regarding the Product and supersedes prior
-understandings on the same subject. Purchase-related payment processing may be
-handled by a third-party merchant of record; that relationship governs payment,
-taxes and refunds and does not expand the rights granted here.
-
-For licensing questions, contact the copyright holder through the channel
-provided with the purchase.
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
