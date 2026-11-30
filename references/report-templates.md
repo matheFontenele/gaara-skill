@@ -269,7 +269,8 @@ Use the four-block pattern for **each vulnerability** explained. The report may 
 ## Coverage and limits
 | Item | Value |
 |---|---|
-| Dependencies identified | {n} |
+| Dependencies identified | {n} (entries) |
+| Dependencies unique | {n} (ecosystem + name + version) |
 | Without a resolved version | {n} |
 | Manifests read / found | {n} / {n} |
 | Sources consulted | OSV {date} · KEV {date} · EPSS {date} · NVD {date} |

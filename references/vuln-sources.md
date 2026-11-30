@@ -82,6 +82,8 @@ Header: apiKey: <key>
 
 **Known limit:** NVD has enrichment lag and does not map language packages. A wrong CPE produces a false positive; a missing CPE produces a false negative.
 
+**Reporting rule:** OSV is queried once per inventory entry; KEV is a catalog read; EPSS and NVD only enrich CVEs that OSV already returned. A run that returns zero advisories therefore queried OSV and read KEV — it did not "check every dependency against four sources", and the report must not say so.
+
 ### 3.3 CISA KEV
 
 ```http

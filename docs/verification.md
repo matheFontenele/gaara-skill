@@ -6,11 +6,11 @@ Evidence for the current release. Documentation-only changes do not alter the te
 
 - **Date:** 2026-11-30
 - **Gaara:** 3.8.0
-- **Code commit:** `9662f9b` (`fix: support Python 3.10 with the tomli backport`)
+- **Code commit:** `6c86297` (`fix(deps): resolve npm workspace ranges with the ancestor package-lock.json`, branch `fix/npm-workspace-resolution`)
 - **Local Python:** 3.12.3
 - **Command:** `python -m pytest -q`
-- **Result:** `479 passed, 37 subtests passed`, exit code `0`
-- **Collection:** `python -m pytest --collect-only -q` → `479 tests collected`
+- **Result:** `482 passed, 37 subtests passed`, exit code `0`
+- **Collection:** `python -m pytest --collect-only -q` → `482 tests collected`
 
 Reproduce:
 
@@ -36,9 +36,27 @@ python -m pip install tomli
 - **Result:** green
 - **Jobs:** `test (3.10)` and `test (3.12)`
 
+The last published run covers `9662f9b`. The npm workspace fix above is local to branch `fix/npm-workspace-resolution` and has not been pushed; its CI run is reported after the push.
+
 The workflow installs `tomli` only on Python 3.10; Python 3.11+ uses the standard library `tomllib`. It does not start Docker. The `tests/sandbox/Dockerfile` is an optional manual harness, not part of the automated suite.
 
-## Why 479 and not 525
+## npm workspace regression
+
+`deps_audit.py` reported every range declared in an npm workspace member as unpinned, because only pnpm importers were resolved. The regression is covered by three tests in `tests/test_deps_audit_npm.py` (resolved member, member missing from the lock, workspace directory outside the declared globs).
+
+The same target, before and after (`firefly-iii` at `cb8f968da72ac11d177986ca8d7028b66fcb209e`, offline inventory):
+
+| Coverage | Before | After |
+|---|---|---|
+| `dependencies` (entries) | 229 | 229 |
+| `dependencies_unique` | not reported | 211 |
+| `dependencies_unpinned` | 33 | 0 |
+| `dependencies_resolved_by_workspace_lock` | 0 | 33 |
+| verdict | attention (1 medium) | stable (0 findings) |
+
+A minimal two-file fixture (`/tmp/npm-ws-demo`) reproduces the same defect in isolation: one range, one lockfile entry, `dependencies_unpinned` 1 → 0.
+
+## Why 482 and not 525
 
 The `525` in the 3.7.2 changelog was the count for that release. Version 3.8.0 removed the commercial-licensing and legal-page surface, and with it:
 
@@ -46,7 +64,7 @@ The `525` in the 3.7.2 changelog was the count for that release. Version 3.8.0 r
 - `tests/test_legal_pages.py`;
 - the license-specific cases in `tests/test_package_build.py`.
 
-That accounts for the 46-test difference. The historical entry is preserved; the current number is **479**.
+That accounts for the 46-test difference (479). The three npm workspace tests in this branch bring the current number to **482**.
 
 ## What this does not prove
 
