@@ -106,6 +106,74 @@ class NpmManifestTests(unittest.TestCase):
                              for f in report["findings"]))
         self.validate()
 
+    def test_npm_workspace_range_resolved_by_root_lockfile(self):
+        (self.root / "package.json").write_text(
+            json.dumps({"name": "root", "private": True,
+                        "workspaces": ["packages/*"]}), encoding="utf-8")
+        member = self.root / "packages" / "app"
+        member.mkdir(parents=True)
+        (member / "package.json").write_text(
+            json.dumps({"name": "app", "dependencies": {"left-pad": "^1.3.0"}}),
+            encoding="utf-8")
+        lock = {"name": "root", "lockfileVersion": 3, "packages": {
+            "": {"name": "root", "workspaces": ["packages/*"]},
+            "packages/app": {"name": "app", "dependencies": {"left-pad": "^1.3.0"}},
+            "node_modules/left-pad": {"version": "1.3.0"},
+        }}
+        (self.root / "package-lock.json").write_text(json.dumps(lock), encoding="utf-8")
+        report = self.run_audit()
+        coverage = report["summary"]["coverage"]
+        self.assertEqual(coverage["dependencies"], 1)
+        self.assertEqual(coverage["dependencies_unpinned"], 0)
+        self.assertEqual(coverage["dependencies_resolved_by_workspace_lock"], 1)
+        self.assertFalse(any(f["category"] == "supply-chain/unpinned-dependency"
+                             for f in report["findings"]))
+        self.validate()
+
+    def test_npm_workspace_range_missing_from_lockfile_stays_unpinned(self):
+        (self.root / "package.json").write_text(
+            json.dumps({"name": "root", "private": True,
+                        "workspaces": ["packages/*"]}), encoding="utf-8")
+        member = self.root / "packages" / "app"
+        member.mkdir(parents=True)
+        (member / "package.json").write_text(
+            json.dumps({"name": "app", "dependencies": {"left-pad": "^1.3.0"}}),
+            encoding="utf-8")
+        lock = {"name": "root", "lockfileVersion": 3, "packages": {
+            "": {"name": "root", "workspaces": ["packages/*"]},
+            "packages/app": {"name": "app"},
+        }}
+        (self.root / "package-lock.json").write_text(json.dumps(lock), encoding="utf-8")
+        report = self.run_audit()
+        coverage = report["summary"]["coverage"]
+        self.assertEqual(coverage["dependencies"], 0)
+        self.assertEqual(coverage["dependencies_unpinned"], 1)
+        self.assertEqual(coverage["dependencies_resolved_by_workspace_lock"], 0)
+        self.assertTrue(any(f["category"] == "supply-chain/unpinned-dependency"
+                            for f in report["findings"]))
+        self.validate()
+
+    def test_workspace_directory_outside_declared_globs_is_not_resolved(self):
+        (self.root / "package.json").write_text(
+            json.dumps({"name": "root", "private": True,
+                        "workspaces": ["packages/*"]}), encoding="utf-8")
+        other = self.root / "apps" / "unrelated"
+        other.mkdir(parents=True)
+        (other / "package.json").write_text(
+            json.dumps({"name": "unrelated", "dependencies": {"left-pad": "^1.3.0"}}),
+            encoding="utf-8")
+        lock = {"name": "root", "lockfileVersion": 3, "packages": {
+            "": {"name": "root", "workspaces": ["packages/*"]},
+            "apps/unrelated": {"name": "unrelated"},
+            "node_modules/left-pad": {"version": "1.3.0"},
+        }}
+        (self.root / "package-lock.json").write_text(json.dumps(lock), encoding="utf-8")
+        report = self.run_audit()
+        coverage = report["summary"]["coverage"]
+        self.assertEqual(coverage["dependencies_unpinned"], 1)
+        self.assertEqual(coverage["dependencies_resolved_by_workspace_lock"], 0)
+        self.validate()
+
 
 if __name__ == "__main__":
     unittest.main()
