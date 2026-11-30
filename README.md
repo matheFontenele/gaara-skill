@@ -153,7 +153,7 @@ scripts/                  17 analysis, reporting and approval tools
 assets/                   configuration examples
 adapters/                 permission adapters for OpenCode, Claude Code and Codex
 docs/                     technical guide
-tests/                    test suite, corpus and expected outputs
+tests/                    479 tests, corpus and expected outputs
 ```
 
 **Scripts**

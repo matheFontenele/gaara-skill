@@ -2,6 +2,25 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.8.0] — 2026-11-30
+
+### Changed
+
+- **Relicensed under MIT.** Commercial licensing, sales packaging and legal documents removed. The copyright holder is Matheus Fontenele.
+- **Offline license verification removed.** `license_check.py`, `license_sign.py`, `ed25519.py`, the public key and their tests are gone; `doctor.py` no longer checks a licence or accepts `--license`.
+- **`package_build.py` is a release builder.** It still produces a reproducible archive and `MANIFEST.sha256`, but no longer verifies a key or a license. `--skip-key-check` is gone.
+- **Installation is `git clone`.** No marketplace, purchased archive, `.sha256` download or licence file is required.
+- **README rewritten for open source.** MIT, Python and CI badges, a Portuguese summary, per-agent clone instructions, and sections for tests and contributions.
+
+### Added
+
+- `SECURITY.md`, `CONTRIBUTING.md`, issue templates and a pull request template.
+- GitHub Actions workflow running the suite on Python 3.10 and 3.12.
+
+### Removed
+
+- `docs/legal/`, `docs/licensing.md`, `docs/marketplace-listing.md` and the legal-page tests.
+
 ## [3.7.2] — 2026-11-23
 
 ### Changed
