@@ -8,7 +8,7 @@ This page describes **3.12.0**. The 3.11.0 release evidence is in its tag and ch
 
 - **Date:** 2026-11-30
 - **Gaara:** 3.12.0
-- **Code commit:** the 3.12.0 release commit; the CI run is recorded under GitHub Actions below
+- **Code commit:** `3441c70`, merged as `30779fa` (`Merge pull request #5`); CI ran on the PR head
 - **Local Python:** 3.12.3
 - **Command:** `python -m pytest -q`
 - **Result:** `564 passed, 37 subtests passed`, exit code `0`
@@ -33,10 +33,11 @@ python -m pip install tomli
 
 ## GitHub Actions
 
-- **3.11.0 run:** [46500447082](https://github.com/matheFontenele/gaara-skill/actions/runs/46500447082) (PR #4, head `5433094`); [46500419405](https://github.com/matheFontenele/gaara-skill/actions/runs/46500419405) is the same tree on the branch push
-- **3.11.0 commit:** `5433094`, merged as `296e8db`
+- **3.12.0 run:** [46505001931](https://github.com/matheFontenele/gaara-skill/actions/runs/46505001931) (PR #5, head `3441c70`); [46504972668](https://github.com/matheFontenele/gaara-skill/actions/runs/46504972668) is the same tree on the branch push
+- **3.12.0 commit:** `3441c70`, merged as `30779fa`
 - **Result:** green
 - **Jobs:** `test (3.10)` and `test (3.12)`
+- **3.11.0 run:** [46500447082](https://github.com/matheFontenele/gaara-skill/actions/runs/46500447082) (PR #4), commit `5433094`, also green on both
 - **3.10.0 run:** [46494473514](https://github.com/matheFontenele/gaara-skill/actions/runs/46494473514) (PR #3), commit `4477339`, also green on both
 
 The released 3.9.0 run is [46487948766](https://github.com/matheFontenele/gaara-skill/actions/runs/46487948766) on `d52d2ff`, also green on 3.10 and 3.12. The workflow installs `tomli` only on Python 3.10 and does not start Docker. The `tests/sandbox/Dockerfile` is an optional manual harness, not part of the automated suite.
