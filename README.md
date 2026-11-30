@@ -199,7 +199,7 @@ The optional protected-action path (dry-run → human approval → single-use no
 |---|---|
 | `log_triage.py` | Auth/web/PHP-FPM log triage, JSON or Markdown |
 | `harden_check.py` | Linux posture, score, drift and coverage |
-| `php_audit.py` | Static PHP audit, including 5→8 migration blockers |
+| `php_audit.py` | Static PHP audit, intra-file taint for SQL/command/include, and 5→8 migration blockers |
 | `deps_audit.py` | Dependency CVE inventory, SBOM and SARIF |
 | `secrets_scan.py` | Committed credentials, reported without ever printing the value |
 | `app_surface.py` | Next.js route auth, CORS, headers and client-side variables |

@@ -233,14 +233,16 @@ python3 scripts/php_audit.py app/ --include-vendor --output /tmp/php-audit.json
 
 The script is **read-only** and covers the high-signal lexical subset:
 
-- request-controlled execution (`eval`, `system`, `unserialize`, `preg_replace /e`);
-- file inclusion, `extract()` and SQL concatenated with a superglobal;
+- request-controlled execution (`eval`, `system`, `unserialize`, `preg_replace /e`), directly or through a variable assigned in the same file;
+- file inclusion, `extract()` and SQL concatenated with a superglobal, directly or through a variable;
 - upload without visible validation;
 - literal secrets in PHP, `.env` and `Dockerfile`, fast password hash and private key;
 - PHP 5/7 runtime in `composer.json`, `Dockerfile`, `.php-version` and `.tool-versions`;
 - functions removed in PHP 7/8, `$HTTP_RAW_POST_DATA` and `$var{0}` access.
 
-It does **not** follow flow across files, execute the code or replace a full parser. Left for manual review: PHP 4-style constructor, short tags, `assert()` with a string, `$$variable`, runtime validation and business logic. `vendor/` is ignored by default; use `--include-vendor` to audit installed dependencies.
+Taint is followed inside one file: an assignment from a superglobal reaches a SQL, command or include sink, with a fixed sanitizer list (`intval`, `(int)`, `basename`, `escapeshellarg`, `htmlspecialchars`, `mysqli_real_escape_string` and similar) and numeric guards (`is_numeric`, `ctype_digit`, `FILTER_VALIDATE_INT/FLOAT`, `preg_match('/^\d+$/')`). Those flows are reported at `confidence: medium` — see `docs/taint-analysis.md`.
+
+It does **not** follow flow across files, execute the code or replace a full parser. Left for manual review: PHP 4-style constructor, short tags, `assert()` with a string, `$$variable`, a custom validator, function returns and business logic. `vendor/` is ignored by default; use `--include-vendor` to audit installed dependencies.
 
 EOL findings use the `migrate` action and secrets use `rotate-credential`: both require explicit approval and rollback. The script performs neither.
 

@@ -4,21 +4,30 @@ All notable changes to Gaara. The format follows Keep a Changelog and semantic v
 
 ## [Unreleased]
 
+### Added
+
+- **Intra-file taint analysis in `php_audit.py`.** Request data assigned to a variable is now followed to a SQL, command/code or file-include sink, instead of requiring the superglobal to sit inside the call. On DVWA (`502ac150`) this surfaced 15 findings that the released 3.8.0 could not see — SQL injection in the MySQL and SQLite branches of the SQLi modules, command injection in the `exec` levels and in the API health check, and the `eval` in `view_help.php` (potential: the flow is confirmed, exploitability is not). On Firefly III (`cb8f968`, 1,749 PHP files) the pass added zero findings. Findings carry two evidence lines (sink and source) and report at `confidence: medium`, because the flow is only followed inside one file.
+- Recognized sanitizers (`intval`, `(int)`, `basename`, `escapeshellarg`, `htmlspecialchars`, `mysqli_real_escape_string` and similar) and numeric guards (`is_numeric`, `ctype_digit`, `FILTER_VALIDATE_INT/FLOAT`, `preg_match('/^\d+$/')`) stop the flow.
+- `dependencies_unique` and `dependencies_unique_by_ecosystem` in the coverage block, so entries and unique dependencies can be reconciled: a package present in both the application lockfile and a committed CI lockfile is one unique dependency and two entries.
+- The scanned commit is recorded in `scan.target_commit` (best effort, read-only) when the target is a git work tree, and shown in the Markdown header.
+- `docs/taint-analysis.md` — what the pass covers, what it does not, the vulnerable and fixed pairs, and the measurement on DVWA and Firefly III.
+- `docs/baseline/3.8.0/` — DVWA reports produced by the released 3.8.0, as the "before" side of that comparison.
+- `docs/triage-notes.md` — four worked cases (npm workspace ranges, `.env` placeholders, HIBP `sha1` with debug logging, DVWA `eval`) and the counting rules that keep a summary traceable.
+
 ### Fixed
 
 - **npm workspace ranges are resolved by the ancestor `package-lock.json`.** `deps_audit.py` understood pnpm importers but not npm workspaces, so every range declared in a workspace member was reported as an unpinned dependency even when the root lockfile had installed it. On `firefly-iii` (commit `cb8f968`) that was 33 false positives and a `medium` finding that made the verdict `attention`; the run is now `stable` with `dependencies_resolved_by_workspace_lock: 33`. Covered by three tests in `tests/test_deps_audit_npm.py`.
-
 - **Fast-hash false-positive note names the legitimate contexts.** `php_audit.py` no longer asks only "is this a password and not a checksum": it names lookup hashing (HIBP k-anonymity, cache key, ETag, checksum) and points at debug-level logging of the digest, which is the real risk when a fast hash is correct.
-
-### Added
-
-- `dependencies_unique` and `dependencies_unique_by_ecosystem` in the coverage block, so entries and unique dependencies can be reconciled: a package present in both the application lockfile and a committed CI lockfile is one unique dependency and two entries.
-- The scanned commit is recorded in `scan.target_commit` (best effort, read-only) when the target is a git work tree, and shown in the Markdown header.
+- `INCLUDE_RE` matched `require` inside `require_once`, so the reported sink name was wrong and a tainted `require_once` could be reported twice.
 
 ### Documentation
 
 - `references/vuln-sources.md` states the query model: OSV decides affectedness per inventory entry, KEV is a catalog read, and EPSS/NVD only enrich CVEs that OSV returned — a zero-advisory run must not be described as "checked against four sources".
 - `references/appsec-assessment.md`, `references/report-templates.md` and `docs/technical-guide.md` describe npm workspace resolution and the entries-versus-unique distinction.
+
+### Known limit
+
+- Cross-file flow, function returns and custom validators are not modeled. A hand-written allowlist still produces a finding with `confidence: medium`.
 
 ## [3.8.0] — 2026-11-30
 

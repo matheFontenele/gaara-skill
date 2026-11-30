@@ -117,7 +117,7 @@ A question about an EOL runtime in October 2026 **is** a question about PHP2Shel
 |---|---|---|
 | `scripts/log_triage.py` | triage `auth.log`, access logs and PHP-FPM; JSON in the schema or `--format md` | No |
 | `scripts/ir_triage.sh` | read-only collection of compromise IoCs; evidence hashing and manifest | No |
-| `scripts/php_audit.py` | static PHP code audit: execution, inclusion, SQL, upload, secrets and 5→8 blockers | No |
+| `scripts/php_audit.py` | static PHP code audit: execution, inclusion, SQL, upload, secrets, intra-file taint through variables, and 5→8 blockers | No |
 | `scripts/harden_check.py` | Linux posture: SSH, firewall, kernel, permissions, TLS, Docker, ports, updates and drift vs. baseline | No |
 | `scripts/deps_audit.py` | inventory/CVE, CycloneDX/SPDX SBOM, SARIF 2.1.0 and JSON comparison; network only with `--online` | No |
 | `scripts/runtime_check.py` | PHP interpreter as the subject: the declared version, whether the series is still supported, whether it is behind the latest patch release, and whether one CVE record applies to it; network only with `--online`/`--cve` | No |
