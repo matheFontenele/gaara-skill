@@ -408,6 +408,73 @@ class PhpAuditTest(unittest.TestCase):
         self.assertEqual(len(secrets), 1)
         self.assertEqual(secrets[0]["severity"], "high")
 
+    def test_display_labels_and_test_tokens_are_not_credentials(self) -> None:
+        """DVWA's setup page and its cryptography tokens are not secrets.
+
+        `$MYSQL_PASS = 'Database password: <em>' . ...` is a display label, and
+        `$token = "userid:2"` is test material in a deliberately vulnerable lab.
+        Both were reported as literal credentials in the 3.9.0 run.
+        """
+        write(self.tmp / "labels.php",
+              "<?php\n"
+              "$MYSQL_PASS = 'Database password: <em>' . '******' . '</em>';\n"
+              "$token = \"userid:2\";\n")
+        result, _ = run_json(self.tmp)
+        self.assertEqual([item for item in result["findings"]
+                          if item["category"] == "posture/secrets"], [])
+
+    def test_env_placeholders_are_not_credentials(self) -> None:
+        """The five high `.env` findings in Firefly III were upstream placeholders."""
+        write(self.tmp / ".env",
+              "APP_KEY=SomeRandomStringOf32CharsExactly\n"
+              "DB_PASSWORD=secret_firefly_password\n"
+              "ADLDAP_PASSWORD_SYNC=false\n"
+              "APP_KEY=TestTestTestTestTestTestTestTest\n")
+        result, _ = run_json(self.tmp)
+        self.assertEqual([item for item in result["findings"]
+                          if item["category"] == "posture/secrets"], [])
+
+    def test_sha1_in_a_hibp_lookup_is_low_and_explains_the_context(self) -> None:
+        write(self.tmp / "Pwnd.php",
+              "<?php\n"
+              "function check($password) {\n"
+              "    $hash = sha1($password);\n"
+              "    $prefix = substr($hash, 0, 5);\n"
+              "    $url = sprintf('https://api.pwnedpasswords.com/range/%s', $prefix);\n"
+              "}\n")
+        result, _ = run_json(self.tmp)
+        secrets = [item for item in result["findings"]
+                   if item["category"] == "posture/secrets"]
+        self.assertEqual(len(secrets), 1, secrets)
+        finding = secrets[0]
+        self.assertEqual(finding["severity"], "low")
+        self.assertIn("lookup", finding["title"])
+        self.assertIn("k-anonymity", finding["impact"])
+        self.assertIn("log", finding["false_positive_notes"])
+
+    def test_sha1_without_lookup_context_stays_medium(self) -> None:
+        write(self.tmp / "storage.php",
+              "<?php\n"
+              "$password = $_POST['password'];\n"
+              "$hash = sha1($password);\n")
+        result, _ = run_json(self.tmp)
+        secrets = [item for item in result["findings"]
+                   if item["category"] == "posture/secrets"]
+        self.assertEqual(len(secrets), 1, secrets)
+        self.assertEqual(secrets[0]["severity"], "medium")
+        self.assertIn("Fast hash used on a password", secrets[0]["title"])
+
+    def test_rce_impact_is_conditional(self) -> None:
+        """Reaching a sink is not the same as executing a command."""
+        write(self.tmp / "rce.php", "<?php\nsystem($_GET['cmd']);\n")
+        result, _ = run_json(self.tmp)
+        finding = next(item for item in result["findings"]
+                       if item["category"] == "code/rce")
+        self.assertIn("can lead to code or command execution", finding["impact"])
+        self.assertNotIn("an attacker can run", finding["impact"])
+        self.assertIn("reachability and authentication were not verified",
+                      finding["not_observed"])
+
     # ------------------------------------------------------------- contrato
 
     def test_schema_validates(self) -> None:

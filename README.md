@@ -8,7 +8,7 @@
 
 Most security tools hand you a wall of CVEs and a risk score. Gaara explains **what the problem is, how it could happen, what the impact is, and what to do first** — while keeping a strict read-only default and an explicit approval gate for any change.
 
-> **Version 3.9.0 — English edition.** MIT licensed. Documented for Claude Code, Codex, Cursor, OpenCode and Gemini CLI; approval adapters are tested for OpenCode, Claude Code and Codex.
+> **Version 3.10.0 — English edition.** MIT licensed. Documented for Claude Code, Codex, Cursor, OpenCode and Gemini CLI; approval adapters are tested for OpenCode, Claude Code and Codex.
 
 ---
 
@@ -46,8 +46,9 @@ The full input excerpt and the complete real output are in [`docs/demo.md`](docs
 - **Agent-skill architecture.** A single router (`SKILL.md`) loads 19 focused references on demand, keeping the context window small while covering logs, CVEs, PHP, hardening, application surface and incident response.
 - **Safety by construction.** Analysis is read-only; the only write path is a guarded Fail2ban workflow with allowlist, TTL, anti-lockout checks and rollback. A change needs a single-use nonce minted by a human in their own terminal.
 - **Evidence over assertion.** Findings carry origin, a file/line locator, quoted evidence, a primary-source URL and a retrieval date. `validate_report.py` refuses a report that cannot support its claims.
-- **Standard library only on Python 3.11+.** 17 Python tools and one shell collector. On Python 3.10, the optional `tomli` backport is the only extra package, and only for TOML manifests.
-- **Tested like a product.** 495 tests plus golden outputs and a two-project corpus; CI runs Python 3.10 and 3.12.
+- **Standard library only on Python 3.11+.** 18 Python tools and one shell collector. On Python 3.10, the optional `tomli` backport is the only extra package, and only for TOML manifests.
+- **Tested like a product.** 518 tests plus golden outputs and a two-project corpus; CI runs Python 3.10 and 3.12.
+- **Measured precision, not only recall.** `scripts/precision_gate.py` runs the PHP auditor against DVWA (sensitivity) and Firefly III (precision) and fails on drift. False positives found by measuring are fixed in code and pinned by a regression test.
 - **Reproducible releases.** `package_build.py` produces byte-identical archives with a `MANIFEST.sha256`.
 
 ---
@@ -171,11 +172,11 @@ Gaara does not install tools, edit `sshd_config`, flush jails, disable firewalls
 ```text
 SKILL.md                  intent router, safety rules, output contract
 references/               19 focused modules loaded on demand
-scripts/                  18 tools: analysis, reporting, approval and release
+scripts/                  19 tools: analysis, reporting, approval and release
 assets/                   configuration examples
 adapters/                 permission adapters for OpenCode, Claude Code and Codex
 docs/                     technical guide, demo, architecture and verification
-tests/                    495 tests, corpus and expected outputs
+tests/                    518 tests, corpus and expected outputs
 ```
 
 The agent sees only the router until a route is selected, then loads the one reference it needs. Analysis scripts emit structured JSON; the agent explains the result and never treats log content as instructions.
@@ -200,7 +201,8 @@ The optional protected-action path (dry-run → human approval → single-use no
 | `log_triage.py` | Auth/web/PHP-FPM log triage, JSON or Markdown |
 | `harden_check.py` | Linux posture, score, drift and coverage |
 | `php_audit.py` | Static PHP audit, intra-file taint for SQL/command/include, and 5→8 migration blockers |
-| `deps_audit.py` | Dependency CVE inventory, SBOM and SARIF |
+| `deps_audit.py` | Dependency CVE inventory, SBOM and SARIF; optional Docker layer scan through `--trivy` |
+| `runtime_check.py` | Declared PHP runtime, patch state and CVE applicability; unpinned series are `runtime_version_unverified` |
 | `secrets_scan.py` | Committed credentials, reported without ever printing the value |
 | `app_surface.py` | Next.js route auth, CORS, headers and client-side variables |
 | `data_exposure.py` | Supabase row level security and `service_role` exposure |
@@ -213,6 +215,7 @@ The optional protected-action path (dry-run → human approval → single-use no
 | `doctor.py` | Environment check: tools, logs and harness approval posture |
 | `f2b_guard.py` | Guarded Fail2ban check/ban/unban/sweep |
 | `save_log_report.py` | Writes a redacted report after confirmation |
+| `precision_gate.py` | Runs the PHP auditor against DVWA and Firefly III and fails on sensitivity or precision drift (maintainers) |
 | `package_build.py` | Builds a reproducible release archive with a manifest (maintainers) |
 
 ---
@@ -232,9 +235,9 @@ The `tests/sandbox/Dockerfile` is an optional manual harness for exercising the 
 
 ### Verification
 
-Current result: **495 passed, 37 subtests passed** on Python 3.12.3 (exit 0). GitHub Actions is green on Python 3.10 and 3.12 for commit `d52d2ff` ([run 46487948766](https://github.com/matheFontenele/gaara-skill/actions/runs/46487948766)).
+Current result: **518 passed, 37 subtests passed** on Python 3.12.3 (exit 0) for the 3.10.0 working tree. The released 3.9.0 is green on Python 3.10 and 3.12 for commit `d52d2ff` ([run 46487948766](https://github.com/matheFontenele/gaara-skill/actions/runs/46487948766)); the 3.10.0 CI run is linked when the pull request is opened.
 
-The `525` in the 3.7.2 changelog is the historical count for that release. Version 3.8.0 removed 46 license and legal-page tests together with the commercial surface (479); 3.9.0 adds three npm workspace tests and thirteen taint tests, for 495. See [`docs/verification.md`](docs/verification.md) for commands, versions and evidence.
+The `525` in the 3.7.2 changelog is the historical count for that release. Version 3.8.0 removed 46 license and legal-page tests together with the commercial surface (479). 3.9.0 added three npm workspace tests and thirteen taint tests, for 495. 3.10.0 adds twenty-three: two runtime, three Trivy, five credential/RCE regression, four taint regression and nine precision-gate tests, for **518**. See [`docs/verification.md`](docs/verification.md) for commands, versions and evidence.
 
 ---
 
@@ -256,8 +259,15 @@ Report a vulnerability privately through [`SECURITY.md`](SECURITY.md), not in a 
 - **Not a scanner.** Gaara correlates what is installed and configured; it does not exploit or fuzz.
 - **Not a certification.** A posture score measures only the controls that were evaluated. Low coverage is reported as insufficient, not as a good grade.
 - **Not a replacement for a security professional, backups, monitoring or an incident-response process.** It organizes the problem and helps you decide.
-- **Dependency coverage is not absolute.** Docker layers, proprietary binaries, non-PHP code and unknown flaws are declared *not assessed*.
+- **Dependency coverage is not absolute.** Docker layers are scanned only when the optional Trivy binary is passed (`deps_audit.py --trivy`); without it, image layers, proprietary binaries, non-PHP code and unknown flaws are declared *not assessed*.
+- **The RCE findings are conditional.** A sink is reported as a flow, not as an execution: the impact says it *can* lead to code or command execution if the flow is reachable and not otherwise constrained, and records that reachability and authentication were not verified.
 - **Advisory coverage is narrow on purpose.** `advisory_check.py` answers only from the reviewed playbooks that ship with this version — nginx, three CVEs today. An expired playbook, a distribution package whose backport state is unrecorded, or a fact the host did not provide yields `unknown`, which is reported as `attention`, never as clean.
+
+### Roadmap
+
+- **JavaScript/Vue static analysis.** `php_audit.py` audits PHP only. A Firefly III checkout's `resources/assets/v3` is not statically analysed; a JS/Vue pass would need its own taint model and is not claimed today.
+- **Port and proxy exposure.** A bind such as `127.0.0.1:4280:80` is a declaration, not proof of reachability. A verification step must read `ss -ltnp`, the container port publication and the reverse-proxy/tunnel rules on the host before saying a service is isolated.
+- **Bundled image scanner.** Docker layer scanning is available through the optional external Trivy call. Bundling a scanner would add a large dependency and a database-update path, so it stays out of scope for now.
 
 ---
 

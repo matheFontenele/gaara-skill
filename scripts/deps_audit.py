@@ -68,7 +68,7 @@ except ModuleNotFoundError:  # pragma: no cover - Python 3.10
 
 SCHEMA_VERSION = "1.2"
 SCRIPT_ORIGIN = "script"
-GAARA_VERSION = "3.9.0"
+GAARA_VERSION = "3.10.0"
 TOOL = "deps_audit"
 USER_AGENT = f"gaara-deps-audit/{GAARA_VERSION} (+https://github.com/matheFontenele/gaara-skill)"
 EXCERPT_MAX = 500
@@ -107,6 +107,7 @@ SUPPLY_CHAIN_CATEGORIES = {
     "supply-chain/unpinned-dependency",
     "supply-chain/docker-base-image",
     "supply-chain/os-package",
+    "supply-chain/image-vulnerability",
 }
 CVE_CATEGORY_RE = re.compile(r"^cve/cve-\d{4}-\d{4,}$", re.IGNORECASE)
 
@@ -1728,7 +1729,8 @@ def hit_finding(hit: Hit, *, internet_exposed: bool, epss_threshold: float,
     }
 
 
-def inventory_findings(inventory: Inventory, root: Path) -> list[dict[str, Any]]:
+def inventory_findings(inventory: Inventory, root: Path,
+                       scanned_images: set[str] | None = None) -> list[dict[str, Any]]:
     findings: list[dict[str, Any]] = []
     failed = [m for m in inventory.manifests if not m.parsed]
     if failed:
@@ -1801,9 +1803,11 @@ def inventory_findings(inventory: Inventory, root: Path) -> list[dict[str, Any]]
             "not_observed": ["CVEs for those dependencies"],
         })
 
-    if inventory.docker_images:
+    unscanned = [i for i in inventory.docker_images
+                 if f"{i.name}:{i.version}" not in (scanned_images or set())]
+    if unscanned:
         findings.append({
-            "title": f"{len(inventory.docker_images)} Docker image(s) without a layer scan",
+            "title": f"{len(unscanned)} Docker image(s) without a layer scan",
             "category": "supply-chain/docker-base-image",
             "severity": "low",
             "confidence": "high",
@@ -1814,20 +1818,70 @@ def inventory_findings(inventory: Inventory, root: Path) -> list[dict[str, Any]]
                 "excerpt": clean_text(f"FROM {image.name}:{image.version}"),
                 "redacted": True,
                 "source_type": "code",
-            } for image in inventory.docker_images[:3]],
+            } for image in unscanned[:3]],
             "impact": ("The image operating system was not assessed. "
                        "Packages inside the image may be vulnerable."),
             "recommendation": {
                 "action": "investigate",
                 "command": (f"trivy image --severity HIGH,CRITICAL "
-                            f"{inventory.docker_images[0].name}:{inventory.docker_images[0].version}  "
+                            f"{unscanned[0].name}:{unscanned[0].version}  "
                             f"# external tool, not included; repeat for each image in observations.images"),
                 "requires_approval": False,
             },
-            "observations": {"images": [f"{i.name}:{i.version}" for i in inventory.docker_images]},
+            "observations": {"images": [f"{i.name}:{i.version}" for i in unscanned]},
             "not_observed": ["CVEs of packages inside the image"],
         })
     return findings
+
+
+def trivy_image_findings(images: list[Package], trivy_path: str,
+                         timeout: int) -> tuple[list[dict[str, Any]], set[str], list[str]]:
+    findings: list[dict[str, Any]] = []
+    scanned: set[str] = set()
+    notes: list[str] = []
+    seen: set[tuple[str, str, str, str]] = set()
+    severity_map = {"CRITICAL": "critical", "HIGH": "high", "MEDIUM": "medium", "LOW": "low"}
+    for image in images:
+        ref = f"{image.name}:{image.version}"
+        try:
+            result = subprocess.run([trivy_path, "image", "--quiet", "--format", "json",
+                                     "--severity", "HIGH,CRITICAL", ref],
+                                    capture_output=True, text=True, timeout=timeout)
+            if result.returncode:
+                raise RuntimeError(f"exit status {result.returncode}")
+            data = json.loads(result.stdout)
+        except (FileNotFoundError, OSError, subprocess.TimeoutExpired, json.JSONDecodeError, RuntimeError) as exc:
+            notes.append(f"Trivy did not run for {ref}: {exc}")
+            continue
+        scanned.add(ref)
+        for result_entry in data.get("Results") or []:
+            for vuln in result_entry.get("Vulnerabilities") or []:
+                vuln_id = vuln.get("VulnerabilityID")
+                package, installed = vuln.get("PkgName"), vuln.get("InstalledVersion")
+                if not (vuln_id and package and installed):
+                    # A malformed entry must not abort an otherwise good scan.
+                    continue
+                identity = (ref, vuln_id, package, installed)
+                if identity in seen:
+                    continue
+                seen.add(identity)
+                sev = str(vuln.get("Severity", "")).upper()
+                fixed = vuln.get("FixedVersion", "")
+                findings.append({
+                    "category": "supply-chain/image-vulnerability", "confidence": "high",
+                    "severity": severity_map.get(sev, "medium"),
+                    "title": f"{ref}: {vuln_id} in {package} {installed}",
+                    "impact": "A package inside the container image is reported vulnerable; the host is exposed if the image runs with that package",
+                    "evidence": [{"source_type": "command", "source": f"trivy image {ref}",
+                                  "locator": vuln_id,
+                                  "excerpt": f"{package} {installed} -> {fixed or 'no fixed version'}", "redacted": True}],
+                    "recommendation": {"action": "patch", "command": f"trivy image --severity HIGH,CRITICAL {ref}",
+                                       "requires_approval": True, "rollback": "redeploy the previous image digest"},
+                    "observations": {"image": ref, "package": package, "installed": installed,
+                                     "fixed": fixed, "cve": vuln_id, "severity": sev},
+                    "not_observed": ["the image was not run; the finding comes from the scanner metadata"],
+                })
+    return findings, scanned, notes
 
 
 # ------------------------------------------------------------------ result
@@ -1878,8 +1932,16 @@ def build_result(*, inventory: Inventory, hits: list[Hit], sources: list[SourceM
                   max_findings: int, online: bool, manifests_skipped_examples: int = 0,
                   manifests_skipped_tests: int = 0,
                   dependencies_dev_excluded: int = 0,
-                  target_commit: str | None = None) -> dict[str, Any]:
-    findings = inventory_findings(inventory, root)
+                  target_commit: str | None = None, trivy_path: str | None = None,
+                  trivy_timeout: int = 180) -> dict[str, Any]:
+    if trivy_path and inventory.docker_images:
+        trivy_findings, scanned, notes = trivy_image_findings(
+            inventory.docker_images, trivy_path, trivy_timeout)
+        findings = inventory_findings(inventory, root, scanned)
+        findings.extend(trivy_findings)
+        not_evaluated.extend(notes)
+    else:
+        findings = inventory_findings(inventory, root)
     retrieved_at = next((s.retrieved_at for s in sources
                          if s.name.startswith("OSV") and s.retrieved_at), None)
 
@@ -2488,6 +2550,10 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
                         help="offline inventory only (default when --online is not used)")
     parser.add_argument("--online", action="store_true",
                         help="query OSV, KEV, EPSS and NVD")
+    parser.add_argument("--trivy", nargs="?", const="trivy", default=None, metavar="PATH",
+                        help="run a Trivy image scan for each Docker image (path or name; optional external tool; may pull the image)")
+    parser.add_argument("--trivy-timeout", type=int, default=180,
+                        help="seconds per image (default: 180)")
     parser.add_argument("--offline", action="store_true",
                         help="with --online, use only the local cache")
     parser.add_argument("--nvd", choices=("auto", "on", "off"), default="auto",
@@ -2643,7 +2709,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             "evaluation (--include-dev includes them); they were not queried"
         )
     if inventory.docker_images:
-        not_evaluated.append("Docker image layers: no scanner (Trivy/Grype) in this version")
+        not_evaluated.append(
+            "Docker image layers: Trivy scan requested; see the coverage notes for the images actually scanned. Packages outside the scanned layers may be missed"
+            if args.trivy else
+            "Docker image layers: no scanner run (pass --trivy to run one); the image operating system was not assessed")
     if inventory.unresolved_manifests:
         counts: dict[str, int] = {}
         for manifest in inventory.unresolved_manifests:
@@ -2775,6 +2844,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         manifests_skipped_examples=skipped_examples, manifests_skipped_tests=skipped_tests,
         dependencies_dev_excluded=dev_excluded,
         target_commit=git_commit(root),
+        trivy_path=args.trivy, trivy_timeout=args.trivy_timeout,
     )
 
     errors = validate(result)

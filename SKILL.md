@@ -1,7 +1,7 @@
 ---
 name: gaara
 description: Defensive security copilot for Linux servers and web applications. Triages auth and web logs for brute force, credential stuffing, scanning, path traversal, exploitation attempts and API abuse; investigates possible compromise; runs guided incident response; audits legacy and end-of-life stacks (PHP 5 and other unpatched runtimes) for dangerous patterns and missing patches; inventories project dependencies and correlates them with known vulnerabilities (CVE via OSV/NVD, active exploitation via CISA KEV, priority via EPSS), mapping findings to OWASP Top 10:2025; recommends and verifies hardening for SSH, firewall, fail2ban, TLS, file permissions and secrets. Use when the user asks to analyze logs, investigate suspicious activity, check server security posture, respond to an incident, evaluate an emergency CVE, check whether a project has vulnerabilities, check whether a running nginx build and configuration are exposed to a specific CVE, or harden a server. Also triggers on Portuguese requests about segurança, logs, invasão, vulnerabilidade, OWASP, CVE, hardening and vulnerabilidades.
-version: 3.9.0
+version: 3.10.0
 license: MIT
 ---
 
@@ -101,7 +101,7 @@ A question about an EOL runtime in October 2026 **is** a question about PHP2Shel
 
 ### Limits
 
-`deps_audit.py` does not cover Docker layers, proprietary binaries, non-PHP code, manifests it has no parser for (`pyproject.toml`, `Gemfile`, `build.gradle`, `setup.py`, `*.csproj` — named in `not_evaluated`, not read) or unknown flaws. Declare those items as **not assessed**, never as safe. Do not conclude that no vulnerability exists without declaring coverage.
+`deps_audit.py` covers Docker layers only when an external Trivy binary is passed with `--trivy`; without it, layers stay **not assessed**. It does not cover proprietary binaries, non-PHP code, manifests it has no parser for (`pyproject.toml`, `Gemfile`, `build.gradle`, `setup.py`, `*.csproj` — named in `not_evaluated`, not read) or unknown flaws. Declare those items as **not assessed**, never as safe. Do not conclude that no vulnerability exists without declaring coverage.
 
 `app_surface.py` reads source code, not a running app: a handler with no visible authentication check is a signal to confirm, not proof that the route is open, because middleware or the caller may enforce it. It recognizes the Next.js App Router only; for any other framework it reports that **no application check was performed** and returns verdict `stable` with that gap first. It does not read `examples/`, `samples/`, `test/`, `spec/`, `e2e/` or `cypress/` directories by default, because a finding there does not describe the deployed application; the number of files left out is declared, `--include-examples` and `--include-tests` read them, and anything found through those flags is reported at `low`.
 
@@ -119,7 +119,7 @@ A question about an EOL runtime in October 2026 **is** a question about PHP2Shel
 | `scripts/ir_triage.sh` | read-only collection of compromise IoCs; evidence hashing and manifest | No |
 | `scripts/php_audit.py` | static PHP code audit: execution, inclusion, SQL, upload, secrets, intra-file taint through variables, and 5→8 blockers | No |
 | `scripts/harden_check.py` | Linux posture: SSH, firewall, kernel, permissions, TLS, Docker, ports, updates and drift vs. baseline | No |
-| `scripts/deps_audit.py` | inventory/CVE, CycloneDX/SPDX SBOM, SARIF 2.1.0 and JSON comparison; network only with `--online` | No |
+| `scripts/deps_audit.py` | inventory/CVE, CycloneDX/SPDX SBOM, SARIF 2.1.0 and JSON comparison; optional Docker layer scan with `--trivy` (external binary, never bundled); network only with `--online` | No |
 | `scripts/runtime_check.py` | PHP interpreter as the subject: the declared version, whether the series is still supported, whether it is behind the latest patch release, and whether one CVE record applies to it; network only with `--online`/`--cve` | No |
 | `scripts/secrets_scan.py` | committed credentials in the working tree: AWS, Stripe, GitHub, Slack, OpenAI, npm, Google, private keys, connection strings and Supabase `service_role`/`sb_secret_`; never prints the value | No |
 | `scripts/advisory_check.py` | reviewed nginx advisory playbooks (`references/advisories/`): version range, build applicability, configuration reachability, distro backport gap and freshness, with the source of each fact; no network | No |

@@ -305,7 +305,7 @@ The prefix indicates the nature of the finding:
 | `detection/` | activity observed in a log | `ssh-brute-force`, `credential-stuffing`, `scan-enumeration`, `path-traversal`, `rce-runtime`, `sql-injection`, `upload-webshell`, `cryptomining`, `exfiltration-c2`, `api-abuse`, `prompt-injection` |
 | `posture/` | host configuration | `ssh-config`, `firewall`, `permissions`, `tls`, `secrets`, `docker`, `updates` |
 | `cve/` | known vulnerability with a CVE | `cve-2026-109618` (lowercase ID), `exposure`, `patch-state` |
-| `supply-chain/` | dependency, inventory and supply chain | `known-vulnerability`, `inventory-gap`, `unpinned-dependency`, `docker-base-image`, `os-package` |
+| `supply-chain/` | dependency, inventory and supply chain | `known-vulnerability`, `inventory-gap`, `unpinned-dependency`, `docker-base-image`, `os-package`, `image-vulnerability` |
 | `legacy/` | EOL stack | `eol-runtime`, `unsupported-dependency`, `migration-blocker` |
 | `code/` | static weakness in code | `rce`, `injection`, `upload`, `secret-committed`, `missing-auth`, `insecure-config`, `data-exposure` |
 | `ir/` | incident response | `persistence`, `lateral-movement`, `evidence-integrity` |

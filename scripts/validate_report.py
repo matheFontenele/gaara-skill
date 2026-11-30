@@ -101,6 +101,7 @@ CLOSED_CATEGORIES = {
     "supply-chain/unpinned-dependency",
     "supply-chain/docker-base-image",
     "supply-chain/os-package",
+    "supply-chain/image-vulnerability",
     "legacy/eol-runtime",
     "legacy/unsupported-dependency",
     "legacy/migration-blocker",

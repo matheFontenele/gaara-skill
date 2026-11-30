@@ -2,6 +2,32 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [Unreleased]
+
+### Added
+
+- **Optional Docker layer scan in `deps_audit.py` (`--trivy [PATH]`).** When the flag is present, every image in a Dockerfile is scanned with the external Trivy binary and HIGH/CRITICAL package findings become `supply-chain/image-vulnerability`, with the image, package, installed and fixed versions. Images that were scanned stop producing the generic "without a layer scan" finding. The binary is not bundled and is never invoked unless the flag is passed; a missing binary, a timeout or a malformed result is declared in `coverage.not_evaluated` and never aborts the audit. The flag may pull the image into the local Docker cache, which is why it is opt-in.
+- **`runtime_version_unverified`.** `runtime_check.py` now classifies an unpinned PHP series as an observability gap instead of a possible vulnerable install: severity `low`, confidence `medium`, action `investigate`, with `php -v && php-fpm -i` as the read-only next step. The finding says explicitly that it does not assert an affected version is installed, and `config.platform.php` is documented as a Composer resolution hint rather than proof of the executed runtime.
+- **`scripts/precision_gate.py`.** A public-repo gate that runs `php_audit.py` against DVWA (sensitivity) and Firefly III (precision) and fails on drift. It is not part of the automated suite because it needs the two clones; the README and `docs/verification.md` give the command and the pinned expectations.
+- Regression tests for the credential false positives (display labels, test tokens, `.env` placeholders), the HIBP `sha1` context, the numeric guards, `SCRIPT_NAME` as a non-source, and the conditional RCE wording.
+
+### Changed
+
+- **The RCE impact is conditional.** `php_audit.py` no longer says "an attacker can run code or a command on the server" as a fact. It says that, *if the flow is reachable by an attacker and not otherwise constrained*, it can lead to code or command execution, and records that reachability and authentication were not verified. A sink is not an execution.
+- **`sha1` in an HIBP range lookup is `low` and explained.** When the file queries `pwnedpasswords`/`haveibeenpwned`, the fast hash is correct for k-anonymity; the finding now says so, points at debug logging of the digest as the residual risk, and stops being a medium "storage" finding.
+
+### Fixed
+
+- **Credential false positives from display labels and test tokens.** `php_audit.py` rejects values that contain whitespace and requires 12 characters for a non-password credential; it also recognizes the upstream placeholders `SomeRandomStringOf32CharsExactly`, `TestTest…` and `secret_firefly_password`. The `.env` and Dockerfile paths now apply the same value-shape check as the PHP path, so a boolean such as `ADLDAP_PASSWORD_SYNC=false` is no longer a credential either.
+  - DVWA `502ac150`: **31** findings (5 critical / 12 high / 14 medium), down from 34. The three removed are `dvwaPage.inc.php:685` (a display label) and `token_library_high.php:37` + `token_library_impossible.php:40` (the same `userid:2` test token). No real flow was lost; the precision gate pins 31.
+  - Firefly III `cb8f968`: **1** finding (low), down from 6. The five `.env`/`.env.testing`/`.ci` placeholders are gone; the remaining low is the HIBP `sha1` lookup.
+
+### Documentation
+
+- `docs/triage-notes.md` gains the runtime case and records the two false-positive fixes as fixed in code, with the before/after counts.
+- `docs/verification.md` records the 518-test suite, the precision gate and the post-fix measurements.
+- README and the technical guide state that JavaScript/Vue analysis and port/proxy reachability are not covered, and that Docker layers are scanned only through the optional Trivy call.
+
 ## [3.9.0] — 2026-11-30
 
 ### Added
