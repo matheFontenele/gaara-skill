@@ -31,7 +31,7 @@ Exit codes:
     2  incorrect usage
     3  ran and found a high or critical finding
 
-Output contract: references/finding-schema.md (schema_version 1.2).
+Output contract: references/finding-schema.md (schema_version 1.4).
 """
 
 from __future__ import annotations
@@ -58,6 +58,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable, Sequence
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import finding_classify as fc  # noqa: E402
+
 try:  # Python 3.11+
     import tomllib
 except ModuleNotFoundError:  # pragma: no cover - Python 3.10
@@ -66,9 +69,9 @@ except ModuleNotFoundError:  # pragma: no cover - Python 3.10
     except ModuleNotFoundError:
         tomllib = None  # type: ignore[assignment]
 
-SCHEMA_VERSION = "1.2"
+SCHEMA_VERSION = "1.4"
 SCRIPT_ORIGIN = "script"
-GAARA_VERSION = "3.11.0"
+GAARA_VERSION = "3.12.0"
 TOOL = "deps_audit"
 USER_AGENT = f"gaara-deps-audit/{GAARA_VERSION} (+https://github.com/matheFontenele/gaara-skill)"
 EXCERPT_MAX = 500
@@ -2002,6 +2005,7 @@ def build_result(*, inventory: Inventory, hits: list[Hit], sources: list[SourceM
         item["id"] = f"F-{index:03d}"
     for item in findings:
         item.setdefault("origin", SCRIPT_ORIGIN)
+        fc.apply_classification(item)
 
     counts = {level: 0 for level in ("critical", "high", "medium", "low")}
     for item in all_findings:
@@ -2097,9 +2101,11 @@ def build_result(*, inventory: Inventory, hits: list[Hit], sources: list[SourceM
 
 def validate(result: dict[str, Any]) -> list[str]:
     errors: list[str] = []
-    if result.get("schema_version") not in {"1.0", "1.1", "1.2"}:
+    version = result.get("schema_version")
+    if version not in {"1.0", "1.1", "1.2", "1.3", "1.4"}:
         errors.append("unsupported schema_version")
-    require_origin = result.get("schema_version") == "1.2"
+    require_origin = version in {"1.2", "1.3", "1.4"}
+    require_classification = version == "1.4"
     findings = result.get("findings", [])
     if not isinstance(findings, list):
         return ["findings is not a list"]
@@ -2113,6 +2119,13 @@ def validate(result: dict[str, Any]) -> list[str]:
             errors.append(f"{item.get('id')}: invalid confidence")
         if require_origin and item.get("origin") not in {"script", "inferred"}:
             errors.append(f"{item.get('id')}: missing or invalid origin (schema 1.2)")
+        if require_classification:
+            if item.get("finding_type") not in fc.FINDING_TYPES:
+                errors.append(f"{item.get('id')}: missing or invalid finding_type (schema 1.4)")
+            if item.get("validation_status") not in fc.VALIDATION_STATUSES:
+                errors.append(f"{item.get('id')}: missing or invalid validation_status (schema 1.4)")
+            if item.get("environment_scope") not in fc.ENVIRONMENT_SCOPES:
+                errors.append(f"{item.get('id')}: missing or invalid environment_scope (schema 1.4)")
         if not item.get("evidence"):
             errors.append(f"{item.get('id')}: no evidence")
         for ev in item.get("evidence", []):

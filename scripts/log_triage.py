@@ -34,7 +34,10 @@ from pathlib import Path
 from typing import Any, Iterable
 from urllib.parse import unquote, unquote_plus
 
-SCHEMA_VERSION = "1.2"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import finding_classify as fc  # noqa: E402
+
+SCHEMA_VERSION = "1.4"
 SCRIPT_ORIGIN = "script"
 TOOL = "log_triage"
 MAX_BYTES = 64 * 1024 * 1024
@@ -793,6 +796,7 @@ def mark_origin(findings: list[dict[str, Any]]) -> None:
     """
     for item in findings:
         item.setdefault("origin", SCRIPT_ORIGIN)
+        fc.apply_classification(item)
 
 
 def build_result(paths: list[Path], events: list[Event], limits: dict[str, Any],

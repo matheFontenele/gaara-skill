@@ -87,7 +87,7 @@ def load_report(spec: str) -> tuple[str, dict[str, Any]]:
         raise ValueError(f"{label}: findings must be a list")
     if not isinstance(report.get("scan", {}), dict) or not isinstance(report.get("summary", {}), dict):
         raise ValueError(f"{label}: invalid scan/summary structure")
-    if str(report.get("schema_version", "")) in {"1.2", "1.3"}:
+    if str(report.get("schema_version", "")) in {"1.2", "1.3", "1.4"}:
         for index, finding in enumerate(report.get("findings", []), 1):
             if not isinstance(finding, dict):
                 raise ValueError(f"{label}: finding {index} is not an object")
@@ -252,7 +252,7 @@ def build_assessment(reports: list[tuple[str, dict[str, Any]]],
             "project": plain(scan.get("project") or scan.get("host") or "", 120),
             "finished_at": plain(scan.get("finished_at", ""), 40),
             "schema_version": plain(schema_version or "undeclared", 16),
-            "provenance_declared": schema_version in {"1.2", "1.3"},
+            "provenance_declared": schema_version in {"1.2", "1.3", "1.4"},
             "finding_records": len(findings),
             "coverage": _safe_coverage(coverage),
             "scan_limits": scan_limits,

@@ -2,6 +2,30 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.12.0] — 2026-11-30
+
+### Added
+
+- **Result classification (schema 1.4).** Every finding now carries `finding_type`, `validation_status` and `environment_scope`, plus an optional `exploitability`, as dimensions independent of severity and confidence. `scripts/finding_classify.py` derives them from the finding already built, and the producers apply it through `mark_origin`; `deps_audit.py` applies the same function in its own assembly. A taint flow is `potential_vulnerability` (`evidence_backed`, `not_assessed`) — the path is a fact, the exploit is not; a weak password hash is `potential_vulnerability` and the HIBP lookup is `informational`; a documented lab default is `default_credential`; an unresolved inventory entry is `coverage_gap`; a dependency advisory is a `vulnerability_finding` in `repository` scope; an advisory whose reachability was not decided is `potential_vulnerability`. `intentional_vulnerability` is never inferred from a path or a repository name: it requires `scan.context: "intentional-lab"`.
+- **Runtime provenance in `runtime_check.py`.** `summary.runtime` now separates `declared_runtime` (manifest constraint), `composer_platform_runtime` (`config.platform.php`), `image_runtime` (Dockerfile/compose reference, tag, digest and pinning) and `observed_runtime`, with `runtime_verification_status` `verified`/`unverified`/`not_running`. The new read-only `--observed-php VERSION` accepts an operator-supplied version and never runs a command. A floating tag such as `php:8-apache` records the series and the lack of pinning; a digest proves identity, not a PHP version; `verified` means consistent with the declaration, not host-confirmed.
+- **Schema 1.4 validation.** `validate_report.py` requires the new fields for 1.4 and rejects inconsistent combinations: `potential_vulnerability` with `confirmed`, `coverage_gap` with a mutating action, `intentional_vulnerability` without the lab context, `demonstrated` without `confirmed`, an inferred `vulnerability_finding`, and a `verified` runtime without an observed version or with a digest-only image claiming a version.
+
+### Changed
+
+- Producers emit `schema_version` `1.4`; `validate_report.py`, `assessment_report.py`, `deps_audit.py` and `ir_triage.sh` accept it. Reports `1.0`–`1.3` remain valid and do not need to be migrated, and their findings are not required to carry the 1.4 fields.
+- `php_audit.py`'s HIBP `sha1` finding is `informational`; its md5/SHA-1 password findings are `potential_vulnerability`, not credentials. The DVWA 31 findings are all `potential_vulnerability`; the 5 critical and 12 high flows and the 14 md5 findings are unchanged in severity.
+- `informational` findings may carry `investigate` (a read-only log check) and `migrate` (a migration blocker); `not_applicable` is restricted to `none`. `coverage_gap` never carries `patch`.
+
+### Documentation
+
+- `references/finding-schema.md` §3.2.3–3.2.4 and §6 document the fields, the runtime block and the validation rules; it is now version 3.2.0.
+- `docs/triage-notes.md` adds "flow confirmed is not exploitation confirmed" and "declared PHP, image tag and observed runtime are different facts".
+- `docs/verification.md` records the 564-test suite, the classification measurements and the runtime fixtures.
+
+### Known limit
+
+- A `potential_vulnerability` is still a real path; the new type says the exploit was not demonstrated, not that the code is safe. `summary.runtime` cannot prove the deployed runtime: only an operator-supplied observation plus the declaration can show consistency. `finding_type` is derived from the finding's category and observations, so a producer that mislabels the category still mislabels the type; the validator checks consistency, not ground truth.
+
 ## [3.11.0] — 2026-11-30
 
 ### Added

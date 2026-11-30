@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import log_triage as triage  # noqa: E402
 
 SCHEMA_VERSION = triage.SCHEMA_VERSION
-GAARA_VERSION = "3.11.0"
+GAARA_VERSION = "3.12.0"
 EXCERPT_MAX = triage.EXCERPT_MAX
 SEVERITY_RANK = triage.SEVERITY_RANK
 CONFIDENCE_RANK = triage.CONFIDENCE_RANK
@@ -28,7 +28,86 @@ NOT_ASSESSED = ["the PHP runtime actually loaded is not queried: run php -i / ph
 SKIP_DIRS = {".git", "node_modules", "vendor", "__pycache__"}
 VERSION = re.compile(r"^v?(\d+\.\d+(?:\.\d+)?)$")
 TRIPLE = re.compile(r"^v?\d+\.\d+\.\d+$")
+IMAGE_VERSION = re.compile(r"^v?(\d+(?:\.\d+){0,2})(?:[-_].*)?$")
+COMPOSE_NAMES = {"docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"}
 SCAN_STATS: dict[str, Any] = {}
+SCAN_IMAGES: list[dict[str, Any]] = []
+
+
+def image_record(reference: str, source: str, line: int, locator: str) -> dict[str, Any]:
+    """Describe an image reference without resolving it.
+
+    A tag is not a digest and a digest does not reveal a PHP version. A floating
+    tag such as `php:8-apache` yields the major series at most; `php:latest`
+    yields no version at all, and that absence is the point.
+    """
+    reference = reference.strip().strip("'\"")
+    name_tag, _, digest = reference.partition("@")
+    digest = digest or None
+    last = name_tag.rsplit("/", 1)[-1]
+    tag = last.rsplit(":", 1)[1] if ":" in last else None
+    version = None
+    if tag:
+        match = IMAGE_VERSION.match(tag)
+        if match:
+            version = match.group(1)
+    pinned = bool(digest)
+    return {
+        "reference": reference,
+        "tag": tag,
+        "version": version,
+        "version_basis": "tag" if version else None,
+        "digest": digest,
+        "source": source,
+        "line": line,
+        "locator": locator,
+        "pinned": pinned,
+        "pinned_by": "digest" if pinned else ("tag" if version else "floating"),
+    }
+
+
+def is_image_source(declaration: dict[str, Any]) -> bool:
+    name = Path(str(declaration.get("source") or "")).name
+    return name.startswith("Dockerfile") or name.endswith(".dockerfile") or name in COMPOSE_NAMES
+
+
+def series_of(value: Any) -> tuple[int, ...] | None:
+    """`8`, `8.2` and `8.2.3` compare by their common prefix, so `php:8-apache`
+    does not contradict an observed 8.3, but does contradict an observed 7.4."""
+    match = re.match(r"^v?(\d+(?:\.\d+){0,2})", str(value or ""))
+    return tuple(map(int, match.group(1).split("."))) if match else None
+
+
+def compatible(declared: tuple[int, ...] | None, observed: tuple[int, ...] | None) -> bool:
+    if not declared or not observed:
+        return True
+    length = min(len(declared), len(observed))
+    return declared[:length] == observed[:length]
+
+
+def runtime_status(declared: list[dict[str, Any]], platform: list[dict[str, Any]],
+                   images: list[dict[str, Any]], observed: dict[str, Any] | None) -> tuple[str, str | None]:
+    """`verified` means consistent with a declaration, never host-confirmed by the tool."""
+    if observed is not None:
+        observed_version = series_of(observed.get("version"))
+        if observed_version is None:
+            return "unverified", "the observed PHP version is not parseable, so it cannot be compared"
+        mismatches = []
+        for item in declared:
+            if item.get("pinned"):
+                version = series_of(item.get("version"))
+                if version and not compatible(version, observed_version):
+                    mismatches.append(f"{item.get('version')} in {item.get('source')}:{item.get('line')}")
+        for image in images:
+            version = series_of(image.get("version"))
+            if version and not compatible(version, observed_version):
+                mismatches.append(f"{image.get('reference')} in {image.get('source')}:{image.get('line')}")
+        if mismatches:
+            return "unverified", ("the observed runtime differs from: " + ", ".join(mismatches))
+        return "verified", None
+    if not declared and not platform and not images:
+        return "not_running", "no declared PHP runtime, image or observed runtime was found"
+    return "unverified", "the runtime actually loaded was not observed; use --observed-php on the deployed host"
 
 
 def now() -> str:
@@ -42,6 +121,7 @@ def ver(value: Any) -> tuple[int, ...] | None:
 
 def scan(paths: list[str], max_files: int) -> list[dict[str, Any]]:
     found: list[dict[str, Any]] = []
+    SCAN_IMAGES.clear()
 
     def add(version: str, source: str, line: int, locator: str, scope: str, confidence: str) -> None:
         version = version.strip().lstrip("v")
@@ -116,13 +196,25 @@ def scan(paths: list[str], max_files: int) -> list[dict[str, Any]]:
                 if m: add(m.group(1), rel, n, "php", "deploy", "high")
         elif (name.startswith("Dockerfile") or name.endswith(".dockerfile")):
             for n, raw in enumerate(text.splitlines(), 1):
+                from_match = re.match(r"^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+\S+)?\s*$", raw, re.I)
+                if from_match:
+                    reference = from_match.group(1)
+                    image_name = reference.partition("@")[0].rsplit("/", 1)[-1].split(":")[0]
+                    if image_name == "php":
+                        SCAN_IMAGES.append(image_record(reference, rel, n, "FROM"))
                 for pat, locator, conf in ((r"^\s*FROM\s+(?:--platform=\S+\s+)?php:(\d+\.\d+(?:\.\d+)?(?:RC\d+|alpha\d*|beta\d*)?)", "FROM", None), (r"^\s*ARG\s+PHP_VERSION[=\s]+v?(\d+\.\d+(?:\.\d+)?(?:RC\d+|alpha\d*|beta\d*)?)", "ARG PHP_VERSION", "medium")):
                     m = re.match(pat, raw, re.I)
                     if m:
                         c = conf or ("high" if len(m.group(1).split(".")) == 3 else "medium")
                         add(m.group(1), rel, n, locator, "deploy", c)
-        elif name in {"docker-compose.yml", "docker-compose.yaml"}:
+        elif name in COMPOSE_NAMES:
             for n, raw in enumerate(text.splitlines(), 1):
+                image_match = re.search(r"^\s*image:\s*[\"']?(\S+?)[\"']?\s*(?:#.*)?$", raw)
+                if image_match:
+                    reference = image_match.group(1)
+                    image_name = reference.partition("@")[0].rsplit("/", 1)[-1].split(":")[0]
+                    if image_name == "php":
+                        SCAN_IMAGES.append(image_record(reference, rel, n, "image"))
                 m = re.search(r"image:\s*[\"']?php:(\d+\.\d+(?:\.\d+)?)", raw)
                 if m: add(m.group(1), rel, n, "image", "deploy", "high" if len(m.group(1).split(".")) == 3 else "medium")
         elif ".github/workflows" in path.as_posix() and name.endswith((".yml", ".yaml")):
@@ -365,13 +457,38 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     if not findings:
         not_observed.append("no finding returned; this does not prove the runtime is patched")
     coverage = {"files_visited": SCAN_STATS.get("files_visited", 0), "declared_versions": len(declarations), "series_checked": series_checked, "cve_checked": cve_checked, "online": bool(args.online), "not_evaluated": list(not_evaluated)}
-    return {"schema_version": SCHEMA_VERSION, "scan": {"id": "gaara-" + datetime.now(timezone.utc).strftime("%Y%m%d") + "-" + f"{secrets.randbelow(10000):04d}", "tool": "runtime_check", "host": platform.node(), "started_at": retrieval, "finished_at": now(), "sources": args.paths, "limits": {"files_visited": SCAN_STATS.get("files_visited", 0), "max_files": args.max_files, "truncated": bool(SCAN_STATS.get("truncated"))}}, "findings": findings, "summary": {"verdict": "attention" if findings else "stable", "counts": counts, "checks": checks, "declared_runtime": declarations, "not_evaluated": not_evaluated, "not_observed": not_observed, "coverage": coverage}}
+    observed = None
+    if getattr(args, "observed_php", None):
+        observed = {"version": str(args.observed_php).strip().lstrip("v"),
+                    "source": "--observed-php", "provenance": "operator-supplied",
+                    "recorded_at": now()}
+    declared_runtime = [d for d in declarations if d["scope"] != "ci"
+                        and d["locator"] != "config.platform.php" and not is_image_source(d)]
+    platform_runtime = [d for d in declarations if d["locator"] == "config.platform.php"]
+    images = list(SCAN_IMAGES)
+    status, verification_note = runtime_status(declared_runtime, platform_runtime, images, observed)
+    runtime: dict[str, Any] = {"declared_runtime": declared_runtime,
+                               "composer_platform_runtime": platform_runtime,
+                               "image_runtime": images,
+                               "observed_runtime": observed,
+                               "runtime_verification_status": status}
+    if verification_note:
+        runtime["verification_note"] = verification_note
+    return {"schema_version": SCHEMA_VERSION, "scan": {"id": "gaara-" + datetime.now(timezone.utc).strftime("%Y%m%d") + "-" + f"{secrets.randbelow(10000):04d}", "tool": "runtime_check", "host": platform.node(), "started_at": retrieval, "finished_at": now(), "sources": args.paths, "limits": {"files_visited": SCAN_STATS.get("files_visited", 0), "max_files": args.max_files, "truncated": bool(SCAN_STATS.get("truncated"))}}, "findings": findings, "summary": {"verdict": "attention" if findings else "stable", "counts": counts, "checks": checks, "declared_runtime": declarations, "runtime": runtime, "not_evaluated": not_evaluated, "not_observed": not_observed, "coverage": coverage}}
 
 
 def render_markdown(result: dict[str, Any]) -> str:
     s = result["summary"]
     lines = [f"# PHP runtime check — {result['scan']['host']}", "", f"- Project: `{', '.join(result['scan'].get('sources', [])) or '.'}`", f"- Verdict: **{s['verdict']}**", f"- Declared runtime: {', '.join(dict.fromkeys(d['version'] for d in s['declared_runtime'])) or 'none found'}", f"- Checked at: {result['scan']['finished_at']}", "", "## Declared runtime", "", "| Version | Source:line | Scope | Confidence |", "|---|---|---|---|"]
     for d in s["declared_runtime"]: lines.append(f"| {d['version']} | {d['source']}:{d['line']} | {d['scope']} | {d['confidence']} |")
+    runtime = s.get("runtime") or {}
+    if runtime:
+        observed = runtime.get("observed_runtime")
+        lines += ["", "## Runtime provenance", "",
+                  f"- Verification: **{runtime.get('runtime_verification_status')}**",
+                  f"- Observed: {observed['version'] + ' (' + observed['provenance'] + ')' if observed else 'not observed'}"]
+        for image in runtime.get("image_runtime", []):
+            lines.append(f"- Image `{image['reference']}` ({image['source']}:{image['line']}; pinned by {image['pinned_by']})")
     lines += ["", "## Findings", ""]
     if not result["findings"]: lines.append("No finding is not a clean bill of health; see the assessment limits below.")
     for f in result["findings"]: lines += [f"### {f['title']}", f"**{f['severity']}** — {f['impact']}", ""]
@@ -407,6 +524,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("paths", nargs="*", default=["."])
     parser.add_argument("--online", action="store_true"); parser.add_argument("--cve", action="append", default=[])
     parser.add_argument("--cve-file"); parser.add_argument("--releases-file"); parser.add_argument("--format", choices=("json", "md"), default="json")
+    parser.add_argument("--observed-php", help="PHP version observed on the deployed host (operator-supplied; no command is run)")
     parser.add_argument("--output"); parser.add_argument("--max-files", type=int, default=5000)
     args = parser.parse_args(argv)
     if args.max_files < 1: parser.error("--max-files must be positive")

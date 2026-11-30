@@ -564,7 +564,7 @@ script_dir = os.environ.get("SCRIPT_DIR", "")
 
 sys.path.insert(0, script_dir)
 try:
-    from log_triage import redact, excerpt, sanitize, validate, SEVERITY_RANK, CONFIDENCE_RANK, CATEGORIES
+    from log_triage import redact, excerpt, sanitize, validate, mark_origin, SEVERITY_RANK, CONFIDENCE_RANK, CATEGORIES
 except Exception:  # script moved on its own: minimal redaction
     print("warning: log_triage.py not found; using minimal validation and redaction", file=sys.stderr)
     def sanitize(text):
@@ -587,6 +587,10 @@ except Exception:  # script moved on its own: minimal redaction
 
     def validate(result):
         return []
+
+    def mark_origin(items):
+        for item in items:
+            item.setdefault("origin", "script")
 
 REDACTED = redact_mode != "off"
 if not REDACTED:
@@ -643,6 +647,7 @@ with open(findings_path, encoding="utf-8", errors="replace") as handle:
 findings.sort(key=lambda f: (SEVERITY_RANK.get(f["severity"], 9), CONFIDENCE_RANK.get(f["confidence"], 9), f["title"]))
 for index, item in enumerate(findings, 1):
     item["id"] = f"F-{index:03d}"
+mark_origin(findings)
 
 counts = {level: 0 for level in ("critical", "high", "medium", "low")}
 for item in findings:
@@ -680,7 +685,7 @@ for art in artifacts:
         pass
 
 result = {
-    "schema_version": "1.2",
+    "schema_version": "1.4",
     "scan": {
         "id": f"gaara-{start.strftime('%Y%m%d')}-ir",
         "tool": "ir_triage",

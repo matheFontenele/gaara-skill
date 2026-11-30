@@ -29,9 +29,10 @@ class RuntimeCheckTests(unittest.TestCase):
         if tools is not None: (root / ".tool-versions").write_text("php " + tools + "\n")
         return temp, root
 
-    def result(self, root, cve=True, releases=False):
+    def result(self, root, cve=True, releases=False, observed=None):
         args = argparse.Namespace(paths=[str(root)], max_files=5000, releases_file=str(RELEASES) if releases else None,
-                                  online=False, cve=[], cve_file=str(CVE) if cve else None)
+                                  online=False, cve=[], cve_file=str(CVE) if cve else None,
+                                  observed_php=observed)
         return rc.run(args)
 
     def test_01_pinned_docker(self):
@@ -246,6 +247,66 @@ class RuntimeCheckTests(unittest.TestCase):
         self.assertIn("\n\n## Series checks\n", md)
         self.assertIn("\n\n## CVE checks\n", md)
         self.assertIn("\n\n## Not assessed\n", md)
+
+    def test_30_runtime_manifest_only_is_unverified(self):
+        t, p = self.fixture(composer={"require": {"php": "^8.4"}}); self.addCleanup(t.cleanup)
+        runtime = self.result(p, False)["summary"]["runtime"]
+        self.assertEqual([d["version"] for d in runtime["declared_runtime"]], ["^8.4"])
+        self.assertEqual(runtime["composer_platform_runtime"], [])
+        self.assertEqual(runtime["image_runtime"], [])
+        self.assertEqual(runtime["runtime_verification_status"], "unverified")
+
+    def test_31_composer_platform_is_a_separate_field(self):
+        t, p = self.fixture(composer={"config": {"platform": {"php": "8.4"}}}); self.addCleanup(t.cleanup)
+        runtime = self.result(p, False)["summary"]["runtime"]
+        self.assertEqual([d["version"] for d in runtime["composer_platform_runtime"]], ["8.4"])
+        self.assertEqual(runtime["declared_runtime"], [])
+
+    def test_32_floating_image_tag_has_a_series_but_is_not_pinned(self):
+        t, p = self.fixture(); self.addCleanup(t.cleanup)
+        (p / "Dockerfile").write_text("FROM php:8-apache\n")
+        runtime = self.result(p, False)["summary"]["runtime"]
+        image = runtime["image_runtime"][0]
+        self.assertEqual((image["version"], image["pinned"], image["pinned_by"]), ("8", False, "tag"))
+        self.assertEqual(runtime["runtime_verification_status"], "unverified")
+
+    def test_33_digest_pins_the_image(self):
+        t, p = self.fixture(); self.addCleanup(t.cleanup)
+        (p / "Dockerfile").write_text("FROM php:8.3.14@sha256:abc123\n")
+        image = self.result(p, False)["summary"]["runtime"]["image_runtime"][0]
+        self.assertEqual((image["version"], image["pinned"], image["pinned_by"]), ("8.3.14", True, "digest"))
+        self.assertEqual(image["digest"], "sha256:abc123")
+
+    def test_34_digest_without_a_tag_does_not_claim_a_version(self):
+        t, p = self.fixture(); self.addCleanup(t.cleanup)
+        (p / "Dockerfile").write_text("FROM php@sha256:abc123\n")
+        image = self.result(p, False)["summary"]["runtime"]["image_runtime"][0]
+        self.assertIsNone(image["version"])
+        self.assertTrue(image["pinned"])
+
+    def test_35_observed_runtime_consistent_with_the_image(self):
+        t, p = self.fixture("8.3"); self.addCleanup(t.cleanup)
+        runtime = self.result(p, False, observed="8.3.14")["summary"]["runtime"]
+        self.assertEqual(runtime["runtime_verification_status"], "verified")
+        self.assertEqual(runtime["observed_runtime"]["provenance"], "operator-supplied")
+
+    def test_36_observed_runtime_contradicts_the_image(self):
+        t, p = self.fixture("8.2"); self.addCleanup(t.cleanup)
+        runtime = self.result(p, False, observed="7.4.33")["summary"]["runtime"]
+        self.assertEqual(runtime["runtime_verification_status"], "unverified")
+        self.assertIn("differs", runtime["verification_note"])
+
+    def test_37_no_declaration_and_no_observation_is_not_running(self):
+        t, p = self.fixture(); self.addCleanup(t.cleanup)
+        self.assertEqual(self.result(p, False)["summary"]["runtime"]["runtime_verification_status"],
+                         "not_running")
+
+    def test_38_runtime_report_validates(self):
+        t, p = self.fixture("8.3"); self.addCleanup(t.cleanup)
+        payload = self.result(p, False, observed="8.3.14")
+        errors, warnings = validate_report.validate_report(payload)
+        self.assertEqual(errors, [])
+        self.assertEqual(warnings, [])
 
 
 if __name__ == "__main__": unittest.main()
