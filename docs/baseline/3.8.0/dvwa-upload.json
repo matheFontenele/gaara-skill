@@ -1,0 +1,93 @@
+{
+  "schema_version": "1.2",
+  "scan": {
+    "id": "gaara-20261130-b001",
+    "tool": "php_audit",
+    "host": "dvwa-baseline",
+    "started_at": "2026-11-30T12:00:00Z",
+    "finished_at": "2026-11-30T12:00:00Z",
+    "window": {
+      "from": "2026-11-30T12:00:00Z",
+      "to": "2026-11-30T12:00:00Z"
+    },
+    "sources": [
+      "/tmp/gaara-baseline/DVWA/vulnerabilities/upload/source/low.php"
+    ],
+    "limits": {
+      "bytes_read": 511,
+      "lines_read": 19,
+      "files_scanned": 1,
+      "files_skipped": 0,
+      "truncated": false,
+      "max_file_bytes": 2097152,
+      "php_files": 1,
+      "config_files": 0
+    },
+    "artifacts": [
+      {
+        "path": "/tmp/gaara-baseline/DVWA/vulnerabilities/upload/source/low.php",
+        "sha256": "a958136c538b253829ffbb8d8e6e7daee5061b31a531c4b9bcc99e8d2099503f",
+        "bytes": "511",
+        "mtime": "2026-11-30T15:56:37Z"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "id": "F-001",
+      "title": "File upload without visible validation",
+      "category": "code/upload",
+      "severity": "high",
+      "confidence": "medium",
+      "evidence": [
+        {
+          "source": "/tmp/gaara-baseline/DVWA/vulnerabilities/upload/source/low.php",
+          "locator": "line 9",
+          "excerpt": " if( !move_uploaded_file( $_FILES[ 'uploaded' ][ 'tmp_name' ], $target_path ) ) {",
+          "redacted": true,
+          "source_type": "code"
+        }
+      ],
+      "impact": "The upload name/content reaches the destination; if the directory allows execution, it can become a webshell.",
+      "recommendation": {
+        "action": "investigate",
+        "requires_approval": false
+      },
+      "false_positive_notes": "The extension/MIME may be validated in another file or on the server; confirm before treating it as exploitable.",
+      "not_observed": [
+        "the extension/MIME validation and the directory permissions were not assessed"
+      ],
+      "observations": {
+        "sink": "move_uploaded_file",
+        "occurrences": 1
+      },
+      "origin": "script"
+    }
+  ],
+  "summary": {
+    "verdict": "attention",
+    "counts": {
+      "critical": 0,
+      "high": 1,
+      "medium": 0,
+      "low": 0
+    },
+    "security_counts": {
+      "critical": 0,
+      "high": 1,
+      "medium": 0,
+      "low": 0
+    },
+    "migration_work": {
+      "occurrences": 0,
+      "files": 0,
+      "symbols": {}
+    },
+    "correlations": [],
+    "not_observed": [
+      "lexical and pattern analysis: it does not run the code or follow flow between files",
+      "it does not assess business logic, access control, server configuration or transitive dependencies",
+      "effective runtime version not confirmed; run php -i / php-fpm -i on the server, and runtime_check.py for the declared version and its CVEs"
+    ]
+  }
+}

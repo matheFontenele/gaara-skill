@@ -108,7 +108,7 @@ CREATE_FUNCTION_RE = re.compile(
     rf"\b(?P<fn>create_function)\s*\([^;]{{0,300}}{REQUEST_RE}", re.I | re.S
 )
 INCLUDE_RE = re.compile(
-    rf"\b(?P<fn>include|include_once|require|require_once)\s*\(?\s*[^;]{{0,150}}{REQUEST_RE}",
+    rf"\b(?P<fn>include_once|include|require_once|require)\s*\(?\s*[^;]{{0,150}}{REQUEST_RE}",
     re.I | re.S,
 )
 UNSERIALIZE_RE = re.compile(
@@ -252,6 +252,339 @@ def line_text(lines: list[str], number: int) -> str:
     if 1 <= number <= len(lines):
         return lines[number - 1]
     return ""
+
+
+# ------------------------------------------------- taint (initial, same file)
+#
+# The direct patterns above only see a superglobal that sits inside the sink
+# call. Real code assigns first: `$id = $_REQUEST['id'];` then
+# `"SELECT ... '$id'"`. This pass follows that single hop, inside one file.
+# It is deliberately conservative: one variable at a time, statement order,
+# a fixed sanitizer list, and no cross-file or cross-function flow. A tainted
+# value that is never used in a sink produces nothing.
+
+_TAINT_SOURCE_RE = re.compile(r"\$_(?:GET|POST|REQUEST|COOKIE|FILES|ENV)\b"
+                              r"|php://input", re.I)
+# $_SERVER is mostly server-derived. Only the keys that carry client input are
+# sources. PHP_SELF, PATH_INFO and SCRIPT_NAME depend on the server and on the
+# vhost configuration; treating them as request data flags every setup script.
+_SERVER_KEY_RE = re.compile(
+    r"\$_SERVER\s*\[\s*['\"](?:HTTP_[A-Z_]+|QUERY_STRING|REQUEST_URI)['\"]",
+    re.I,
+)
+_EXPR_RE = re.compile(r"\$[A-Za-z_]\w*(?:\s*\[[^\]]*\])?")
+# A numeric guard (`is_numeric`, `ctype_digit`, an int/float filter) on the exact
+# expression makes the value safe in a command and in a numeric SQL comparison.
+_GUARD_RE = re.compile(
+    r"\b(?:is_numeric|ctype_digit)\s*\(\s*(\$[A-Za-z_]\w*(?:\s*\[[^\]]*\])?)\s*\)"
+    r"|filter_var\s*\(\s*(\$[A-Za-z_]\w*(?:\s*\[[^\]]*\])?)\s*,"
+    r"\s*FILTER_VALIDATE_(?:INT|FLOAT|INTEGER)\b",
+    re.I,
+)
+# preg_match('/^\d+$/', $id) is the same guard written as a regex.
+_PREG_GUARD_RE = re.compile(
+    r"preg_match\s*\(\s*(['\"])(?P<pattern>[^'\"]*)\1\s*,"
+    r"\s*(?P<expr>\$[A-Za-z_]\w*(?:\s*\[[^\]]*\])?)",
+    re.I,
+)
+_NUMERIC_PATTERN_RE = re.compile(r"\^.*(?:\\d|\[0-9\]).*\$")
+_SANITIZER_APPLIED_RE = re.compile(
+    r"\b(?:intval|floatval|doubleval|basename|escapeshellarg|escapeshellcmd|"
+    r"htmlspecialchars|htmlentities|strip_tags|mysqli_real_escape_string|"
+    r"pg_escape_string|real_escape_string|rawurlencode|urlencode|addcslashes)"
+    r"\s*\((?:[^()]|\([^()]*\))*\)"
+    r"|\(\s*(?:int|float|bool)\s*\)\s*\$[A-Za-z_]\w*",
+    re.I,
+)
+_VAR_RE = re.compile(r"\$[A-Za-z_]\w*")
+_ASSIGN_RE = re.compile(r"(?<![\w$])\$([A-Za-z_]\w*)\s*=(?!=)")
+_APPEND_ASSIGN_RE = re.compile(r"(?<![\w$])\$([A-Za-z_]\w*)\s*\.=")
+_FUNCTION_START_RE = re.compile(
+    r"^\s*(?:abstract\s+|final\s+)?(?:public\s+|private\s+|protected\s+|static\s+)*"
+    r"function\b",
+    re.I,
+)
+_SQL_SINK_RE = re.compile(
+    r"(?<![\w$])(?:mysql_query|mysqli_query|pg_query|sqlite_query)\s*\("
+    r"|->\s*(?:query|exec)\s*\(",
+    re.I,
+)
+_SHELL_SINK_RE = re.compile(
+    r"(?<![\w$])(?:system|exec|shell_exec|passthru|popen|proc_open|pcntl_exec|eval|assert)\s*\(",
+    re.I,
+)
+_INCLUDE_SINK_RE = re.compile(
+    r"(?<![\w$])(?:include_once|include|require_once|require)\b\s*\(?", re.I)
+
+
+def php_statements(text: str) -> list[tuple[int, str]]:
+    """Split PHP text into statements, keeping literals and dropping comments.
+
+    A semicolon inside a string does not end a statement. Positions are not
+    needed here because each statement is masked again before matching.
+    """
+    statements: list[tuple[int, str]] = []
+    buf: list[str] = []
+    started = False
+    line = 1
+    start_line = 1
+    i, n = 0, len(text)
+    quote = ""
+    while i < n:
+        ch = text[i]
+        if quote:
+            buf.append(ch)
+            if ch == "\\" and i + 1 < n:
+                buf.append(text[i + 1])
+                if text[i + 1] == "\n":
+                    line += 1
+                i += 2
+                continue
+            if ch == "\n":
+                line += 1
+            elif ch == quote:
+                quote = ""
+            i += 1
+            continue
+        if ch in ("'", '"', "`"):
+            if not started:
+                start_line, started = line, True
+            quote = ch
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "/":
+            end = text.find("\n", i)
+            i = n if end < 0 else end
+            continue
+        if ch == "#" and not (i + 1 < n and text[i + 1] == "["):
+            end = text.find("\n", i)
+            i = n if end < 0 else end
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+            end = text.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+            line += text.count("\n", i, end)
+            i = end
+            continue
+        if text.startswith("<<<", i):
+            # Heredoc bodies are skipped: their interpolation is not tracked.
+            match = re.match(r"<<<[ \t]*(['\"]?)([A-Za-z_]\w*)\1\r?\n", text[i:])
+            if match:
+                closing = re.compile(r"^[ \t]*" + re.escape(match.group(2)) + r";?[ \t]*$", re.M)
+                found = closing.search(text, i + match.end())
+                end = found.end() if found else n
+                line += text.count("\n", i, end)
+                i = end
+                continue
+        if ch == "\n":
+            line += 1
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == ";":
+            statement = "".join(buf).strip()
+            if statement:
+                statements.append((start_line, statement))
+            buf, started = [], False
+            i += 1
+            continue
+        if not started and not ch.isspace():
+            start_line, started = line, True
+        buf.append(ch)
+        i += 1
+    tail = "".join(buf).strip()
+    if tail:
+        statements.append((start_line, tail))
+    return statements
+
+
+def php_variables(fragment: str) -> set[str]:
+    """Variables a fragment can read. Single-quoted text does not interpolate."""
+    found: set[str] = set()
+    i, n = 0, len(fragment)
+    quote = ""
+    while i < n:
+        ch = fragment[i]
+        if quote == "'":
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == "'":
+                quote = ""
+            i += 1
+            continue
+        if quote in ('"', "`"):
+            match = _VAR_RE.match(fragment, i)
+            if match:
+                found.add(match.group(0))
+                i = match.end()
+                continue
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == quote:
+                quote = ""
+            i += 1
+            continue
+        if ch in ("'", '"', "`"):
+            quote = ch
+            i += 1
+            continue
+        match = _VAR_RE.match(fragment, i)
+        if match:
+            found.add(match.group(0))
+            i = match.end()
+            continue
+        i += 1
+    return found
+
+
+def _normalize_expression(expr: str) -> str:
+    return re.sub(r"\s+", "", expr)
+
+
+def guarded_expressions(text: str) -> set[str]:
+    """Expressions the file validates as numeric before use."""
+    guarded: set[str] = set()
+    for match in _GUARD_RE.finditer(text):
+        expression = match.group(1) or match.group(2)
+        if expression:
+            guarded.add(_normalize_expression(expression))
+    for match in _PREG_GUARD_RE.finditer(text):
+        if _NUMERIC_PATTERN_RE.search(match.group("pattern")):
+            guarded.add(_normalize_expression(match.group("expr")))
+    return guarded
+
+
+def _blank_guarded(text: str, guarded: set[str]) -> str:
+    def replace(match: re.Match[str]) -> str:
+        if _normalize_expression(match.group(0)) in guarded:
+            return " " * len(match.group(0))
+        return match.group(0)
+
+    return _EXPR_RE.sub(replace, text)
+
+
+def taint_expression(expr: str, tainted: set[str], guarded: set[str] | None = None) -> bool:
+    """Whether an expression carries request data after the known sanitizers."""
+    cleaned = _SANITIZER_APPLIED_RE.sub(" ", expr)
+    if guarded:
+        cleaned = _blank_guarded(cleaned, guarded)
+    if _TAINT_SOURCE_RE.search(cleaned) or _SERVER_KEY_RE.search(cleaned):
+        return True
+    return bool(php_variables(cleaned) & tainted)
+
+
+def call_arguments(code: str, open_index: int) -> str:
+    """Text between the parentheses of a call, starting at its opening one."""
+    depth = 0
+    start = open_index + 1
+    quote = ""
+    i = open_index
+    while i < len(code):
+        ch = code[i]
+        if quote:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == quote:
+                quote = ""
+            i += 1
+            continue
+        if ch in ("'", '"', "`"):
+            quote = ch
+            i += 1
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return code[start:i]
+        i += 1
+    return code[start:]
+
+
+def taint_flows(text: str) -> list[dict[str, object]]:
+    """Follow request data from an assignment to a SQL, shell or include sink.
+
+    Statements are processed in textual order. Control structures are not
+    modeled: a value assigned inside a branch is treated as assigned, which
+    can only add a flow, never hide one.
+    """
+    tainted: set[str] = set()
+    origin: dict[str, int] = {}
+    roots: dict[str, tuple[str, int]] = {}
+    flows: list[dict[str, object]] = []
+    guarded = guarded_expressions(text)
+    for line, statement in php_statements(text):
+        statement = re.sub(r"<\?php|<\?=|\?>|<\?", " ", statement)
+        masked, _ = lex_php(statement)
+        if _FUNCTION_START_RE.match(masked):
+            tainted.clear()
+            origin.clear()
+            continue
+        events: list[tuple[int, str, str]] = []
+        for kind, pattern in (("sql", _SQL_SINK_RE), ("rce", _SHELL_SINK_RE),
+                              ("include", _INCLUDE_SINK_RE)):
+            events.extend((match.start(), "sink", kind) for match in pattern.finditer(masked))
+        events.extend((match.start(), "append", match.group(1))
+                      for match in _APPEND_ASSIGN_RE.finditer(masked))
+        events.extend((match.start(), "assign", match.group(1))
+                      for match in _ASSIGN_RE.finditer(masked))
+        events.sort()
+        for position, action, detail in events:
+            if action in ("assign", "append"):
+                pattern = _ASSIGN_RE if action == "assign" else _APPEND_ASSIGN_RE
+                match = pattern.match(masked, position)
+                if match is None:
+                    continue
+                following = next((pos for pos, _, _ in events if pos > position), len(statement))
+                rhs = statement[match.end():following]
+                name = "$" + detail
+                number = line + masked[:position].count("\n")
+                if taint_expression(rhs, tainted, guarded):
+                    inherited = sorted(php_variables(
+                        _blank_guarded(_SANITIZER_APPLIED_RE.sub(" ", rhs), guarded)) & tainted)
+                    tainted.add(name)
+                    if action == "assign" or name not in origin:
+                        origin[name] = number
+                    roots[name] = roots.get(inherited[0], (inherited[0], origin.get(inherited[0], number))) \
+                        if inherited else (name, number)
+                elif action == "assign":
+                    tainted.discard(name)
+                    origin.pop(name, None)
+                    roots.pop(name, None)
+                continue
+            sink_match = next((found for found in (
+                pattern.match(masked, position)
+                for pattern in (_SQL_SINK_RE, _SHELL_SINK_RE, _INCLUDE_SINK_RE)
+            ) if found is not None), None)
+            if sink_match is None:
+                continue
+            if masked[sink_match.end() - 1] == "(":
+                argument = call_arguments(statement, sink_match.end() - 1)
+            else:
+                tail = re.match(r"\s*\(", masked[sink_match.end():])
+                argument = (call_arguments(statement, sink_match.end() + tail.end() - 1)
+                            if tail else statement[sink_match.end():])
+            if not taint_expression(argument, tainted, guarded):
+                continue
+            cleaned = _blank_guarded(_SANITIZER_APPLIED_RE.sub(" ", argument), guarded)
+            sources = php_variables(cleaned) & tainted
+            variable = sorted(sources)[0] if sources else ""
+            root = roots.get(variable, (variable, origin.get(variable, 0)))
+            flows.append({
+                "kind": detail,
+                "sink": sink_match.group(0).strip(),
+                "line": line + masked[:position].count("\n"),
+                "argument": argument.strip(),
+                "variable": root[0],
+                "via": variable,
+                "origin_line": root[1],
+            })
+    return flows
 
 
 # ---------------------------------------------------------------- heuristics
@@ -629,6 +962,7 @@ class Auditor:
         for match in INCLUDE_RE.finditer(masked):
             fn = match.group("fn").lower()
             number = line_of(masked, match.start())
+            self.security_covered.add((path, fn, number))
             self.record(
                 key=(path, "injection", "file-include"),
                 path=path,
@@ -732,7 +1066,9 @@ class Auditor:
                 observations={"sink": fn, "occurrences": 1},
             )
 
-        # preg_replace with /e: the modifier lives in the string, not in the masked code.
+        self._scan_taint(path, text, lines)
+
+    # preg_replace with /e: the modifier lives in the string, not in the masked code.
         for value, string_line in strings:
             if not self._preg_replace_e(value):
                 continue
@@ -841,6 +1177,69 @@ class Auditor:
         self._scan_php_secrets(path, lines, masked_lines)
 
         self._scan_private_key(path, text, lines)
+
+    def _scan_taint(self, path: str, text: str, lines: list[str]) -> None:
+        """Report request data that reaches a sink through an assigned variable."""
+        for flow in taint_flows(text):
+            kind = str(flow["kind"])
+            sink = str(flow["sink"]).rstrip("( ").strip().lower()
+            number = int(flow["line"])
+            if (path, sink, number) in self.security_covered:
+                continue
+            origin_line = int(flow["origin_line"] or 0)
+            variable = str(flow["variable"] or "")
+            if kind == "sql":
+                severity, category, action = "high", "code/injection", "investigate"
+                title = f"SQL query built from request data through a variable: {sink}"
+                impact = ("A variable that receives request data is concatenated into a SQL query; "
+                          "it may allow reading or changing the database.")
+            elif kind == "rce":
+                severity, category, action = "critical", "code/rce", "escalate"
+                title = f"Request data reaches an execution sink through a variable: {sink}"
+                impact = ("A variable that receives request data reaches a command or code sink; "
+                          "an attacker can run code or a command on the server.")
+            else:
+                severity, category, action = "high", "code/injection", "investigate"
+                title = "Request data reaches a file include through a variable"
+                impact = ("A variable that receives request data is used as an include path; "
+                          "it may allow local/remote file inclusion and code execution.")
+            self.record(
+                key=(path, "taint", kind, sink),
+                path=path,
+                line=number,
+                excerpt=safe_excerpt(line_text(lines, number)),
+                title=title,
+                category=category,
+                severity=severity,
+                confidence="medium",
+                impact=impact,
+                action=action,
+                false_positive_notes=("The flow is followed only inside this file, with a fixed list of "
+                                      "sanitizers (intval, (int), basename, escapeshellarg, "
+                                      "htmlspecialchars, mysqli_real_escape_string and similar). A custom "
+                                      "validator, a prepared statement or a framework helper is not "
+                                      "recognized and lowers the risk."),
+                not_observed=["function returns, includes and framework helpers were not followed"],
+                observations={"sink": sink, "variable": variable,
+                              "source_line": origin_line,
+                              **({"via": str(flow["via"])}
+                                 if flow.get("via") and flow.get("via") != variable else {}),
+                              "occurrences": 1},
+            )
+            if origin_line and origin_line != number:
+                self.record(
+                    key=(path, "taint", kind, sink),
+                    path=path,
+                    line=origin_line,
+                    excerpt=safe_excerpt(line_text(lines, origin_line)),
+                    title=title,
+                    category=category,
+                    severity=severity,
+                    confidence="medium",
+                    impact=impact,
+                    action=action,
+                )
+
 
     @staticmethod
     def _preg_replace_e(value: str) -> bool:
@@ -1242,7 +1641,9 @@ class Auditor:
             observations = dict(draft.observations)
             if len(draft.lines) > 1:
                 observations["lines"] = sorted(draft.lines)
-                if "occurrences" in observations:
+                # In a taint finding the second line is the source of the data,
+                # not a second occurrence of the sink.
+                if "occurrences" in observations and "taint" not in draft.key:
                     observations["occurrences"] = len(draft.lines)
             recommendation: dict[str, Any] = {
                 "action": draft.action,
