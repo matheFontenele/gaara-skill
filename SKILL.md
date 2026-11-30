@@ -128,7 +128,7 @@ A question about an EOL runtime in October 2026 **is** a question about PHP2Shel
 | `scripts/assessment_report.py` | summarizes saved JSON reports as Markdown or JSON; runs no analysis and uses no network; `--audience developer` puts the gaps before the findings | No |
 | `scripts/validate_report.py` | checks a JSON report before delivery: origin, evidence locator, taxonomy, CVE citation, counts; `--root` re-reads every `agent-confirmed` quote against the cited line | No |
 | `scripts/approve.py` | what a human runs to approve one exact action; mints the single-use nonce behind `--execute` and refuses when stdin is not a terminal (`approval.py` is the module it calls) | **Yes** — one private record under the state directory |
-| `scripts/doctor.py` | environment probe: Python, tools, log paths, licence and whether each harness asks before this guard runs | No |
+| `scripts/doctor.py` | environment probe: Python, tools, log paths and whether each harness asks before this guard runs | No |
 | `scripts/f2b_guard.py` | check/ban/unban/sweep in an existing jail, with allowlist, TTL, approval and auditing | **Yes** — only with `--execute` and a single-use `--approval` nonce |
 | `scripts/save_log_report.py` | saves a Markdown log summary, only after confirmation (`--confirmed`) | **Yes** — private file |
 
