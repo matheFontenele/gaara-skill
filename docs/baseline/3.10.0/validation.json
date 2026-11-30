@@ -1,0 +1,95 @@
+{
+  "valid": true,
+  "reports": [
+    {
+      "path": "/tmp/gaara-310-audit/dvwa-deps.json",
+      "tool": "deps_audit",
+      "schema_version": "1.2",
+      "findings": 0,
+      "origins": {
+        "script": 0,
+        "agent-confirmed": 0,
+        "inferred": 0,
+        "undeclared": 0
+      },
+      "valid": true,
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "/tmp/gaara-310-audit/dvwa-full.json",
+      "tool": "php_audit",
+      "schema_version": "1.2",
+      "findings": 31,
+      "origins": {
+        "script": 31,
+        "agent-confirmed": 0,
+        "inferred": 0,
+        "undeclared": 0
+      },
+      "valid": true,
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "/tmp/gaara-310-audit/dvwa-upload.json",
+      "tool": "php_audit",
+      "schema_version": "1.2",
+      "findings": 1,
+      "origins": {
+        "script": 1,
+        "agent-confirmed": 0,
+        "inferred": 0,
+        "undeclared": 0
+      },
+      "valid": true,
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "/tmp/gaara-310-audit/firefly-deps-online.json",
+      "tool": "deps_audit",
+      "schema_version": "1.2",
+      "findings": 0,
+      "origins": {
+        "script": 0,
+        "agent-confirmed": 0,
+        "inferred": 0,
+        "undeclared": 0
+      },
+      "valid": true,
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "/tmp/gaara-310-audit/firefly-php.json",
+      "tool": "php_audit",
+      "schema_version": "1.2",
+      "findings": 1,
+      "origins": {
+        "script": 1,
+        "agent-confirmed": 0,
+        "inferred": 0,
+        "undeclared": 0
+      },
+      "valid": true,
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "/tmp/gaara-310-audit/firefly-runtime.json",
+      "tool": "runtime_check",
+      "schema_version": "1.2",
+      "findings": 1,
+      "origins": {
+        "script": 1,
+        "agent-confirmed": 0,
+        "inferred": 0,
+        "undeclared": 0
+      },
+      "valid": true,
+      "errors": [],
+      "warnings": []
+    }
+  ]
+}

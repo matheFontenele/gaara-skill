@@ -2,13 +2,13 @@
 
 Evidence for the current release. Documentation-only changes do not alter the test count; rerun the commands below on the commit you are reviewing.
 
-This page describes the **3.10.0 working tree** (unreleased). The released 3.9.0 evidence is preserved in `docs/baseline/3.9.0/` and is not rewritten.
+This page describes **3.10.0**. The released 3.9.0 evidence is preserved in `docs/baseline/3.9.0/` and is not rewritten.
 
 ## Current suite
 
 - **Date:** 2026-11-30
-- **Gaara:** 3.10.0 (unreleased)
-- **Code:** working tree after the runtime, PHP precision and optional-Trivy changes; the released 3.9.0 commit is `d52d2ff`
+- **Gaara:** 3.10.0
+- **Code commit:** `7f27362` (`Merge pull request #3`), which contains `4477339` (runtime, PHP precision, Trivy, precision gate); the release commit adds only the changelog header and this baseline
 - **Local Python:** 3.12.3
 - **Command:** `python -m pytest -q`
 - **Result:** `518 passed, 37 subtests passed`, exit code `0`
@@ -155,18 +155,21 @@ The 3.9.0 release was audited from a clean clone of `main` at `d52d2ff`, not fro
 
 All seven JSON reports validate with no errors or warnings. The six Firefly findings and the limits of the claim are stated in `docs/baseline/3.9.0/README.md`.
 
-## Post-fix measurements (3.10.0, unreleased)
+## Post-integration audit (3.10.0)
 
-Same targets, same commands, working tree after the changes above:
+The release was audited from a clean clone of `main` at `7f27362`, not from a development tree. The reports, the commands and the caveats are in `docs/baseline/3.10.0/`.
 
 | Target | Run | Result |
 |---|---|---|
 | DVWA `502ac150` | `php_audit.py` | **31 = 5 / 12 / 14 / 0**; the three removed are label/test-token false positives |
+| DVWA `502ac150` | `deps_audit.py --online` | 6 entries / 6 unique, 0 advisories |
+| Firefly III `cb8f968` | `deps_audit.py --online --refresh` | 229 entries / 211 unique, unpinned 0, workspace 33, **0 advisories**; OSV and KEV retrieved 2026-11-30 |
 | Firefly III `cb8f968` | `php_audit.py` | **1 low**, 0 high/medium, **0** in `code/injection` or `code/rce` |
+| Firefly III `cb8f968` | `runtime_check.py` | **1 low** `cve/patch-state`, `runtime_version_unverified` (8.5) |
 | DVWA + Firefly | `precision_gate.py` | **PASS** (sensitivity and precision) |
-| corpus `tests/corpus/php-vulnerable` | `php_audit.py` | `4/11/5/12` unchanged |
+| All six JSON reports | `validate_report.py` | `valid: true`, no errors or warnings |
 
-`validate_report.py` returns `valid: true` with no errors or warnings for the DVWA, Firefly, corpus and runtime reports.
+The three removed DVWA findings are `dvwaPage.inc.php:685` and the `userid:2` token in `token_library_high.php:37` and `token_library_impossible.php:40`. The 5 critical and 12 high real flows are unchanged. `docs/baseline/3.10.0/` keeps the reports and the gate output.
 
 ## What this does not prove
 

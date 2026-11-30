@@ -1,0 +1,154 @@
+{
+  "schema_version": "1.2",
+  "scan": {
+    "id": "gaara-20261130-4169",
+    "tool": "runtime_check",
+    "host": "matheus-ThinkCentre-M700",
+    "started_at": "2026-11-30T19:28:42Z",
+    "finished_at": "2026-11-30T19:28:42Z",
+    "sources": [
+      "/tmp/firefly-public-check"
+    ],
+    "limits": {
+      "files_visited": 2234,
+      "max_files": 5000,
+      "truncated": false
+    }
+  },
+  "findings": [
+    {
+      "id": "F-001",
+      "origin": "script",
+      "category": "cve/patch-state",
+      "severity": "low",
+      "confidence": "medium",
+      "title": "PHP runtime version is unverified: the 8.5 series is declared without a patch level",
+      "impact": "The repository records the PHP series but not the patch actually loaded; a CVE may or may not apply. This does not assert that an affected version is installed; it is an observability gap. Verify the runtime on the host with `php -v` and `php-fpm -i`.",
+      "evidence": [
+        {
+          "source_type": "api",
+          "source": "tests/fixtures/php-releases.json",
+          "locator": "php.net release index",
+          "url": "https://www.php.net/releases/index.php?json&version=8.5",
+          "retrieved_at": "2026-11-30T19:28:42Z",
+          "excerpt": "PHP 8.5.13 released 19 Nov 2026; tags: security"
+        },
+        {
+          "source_type": "code",
+          "source": "composer.json",
+          "locator": "composer.json:207",
+          "excerpt": "config.platform.php: 8.5"
+        },
+        {
+          "source_type": "code",
+          "source": "composer.lock",
+          "locator": "composer.lock:14132",
+          "excerpt": "platform-overrides.php: 8.5"
+        }
+      ],
+      "observations": {
+        "declared": "8.5",
+        "latest": "8.5.13",
+        "series": "8.5",
+        "release_date": "19 Nov 2026",
+        "tags": [
+          "security"
+        ],
+        "classification": "runtime_version_unverified",
+        "runtime_verified": false,
+        "declaration": "config.platform.php"
+      },
+      "recommendation": {
+        "action": "investigate",
+        "target": "php",
+        "command": "php -v && php-fpm -i | grep -i 'PHP Version'",
+        "requires_approval": false
+      },
+      "false_positive_notes": "config.platform.php is a Composer resolution hint and does not prove which runtime executes in production."
+    }
+  ],
+  "summary": {
+    "verdict": "attention",
+    "counts": {
+      "critical": 0,
+      "high": 0,
+      "medium": 0,
+      "low": 1
+    },
+    "checks": [
+      {
+        "series": "8.5",
+        "declared": "8.5",
+        "latest": "8.5.13",
+        "verdict": "runtime_version_unverified",
+        "reason": "the declaration omits its patch level, so the runtime actually loaded cannot be compared with the latest release",
+        "url": "https://www.php.net/releases/index.php?json&version=8.5",
+        "retrieved_at": "2026-11-30T19:28:42Z",
+        "release_date": "19 Nov 2026"
+      }
+    ],
+    "declared_runtime": [
+      {
+        "version": ">=8.5.0",
+        "source": ".ci/php-cs-fixer/composer.json",
+        "line": 3,
+        "locator": "require.php",
+        "scope": "constraint",
+        "confidence": "low",
+        "pinned": false,
+        "unparsed": true
+      },
+      {
+        "version": ">=8.5",
+        "source": "composer.json",
+        "line": 68,
+        "locator": "require.php",
+        "scope": "constraint",
+        "confidence": "low",
+        "pinned": false,
+        "unparsed": true
+      },
+      {
+        "version": "8.5",
+        "source": "composer.json",
+        "line": 207,
+        "locator": "config.platform.php",
+        "scope": "deploy",
+        "confidence": "medium",
+        "pinned": false,
+        "unparsed": false
+      },
+      {
+        "version": "8.5",
+        "source": "composer.lock",
+        "line": 14132,
+        "locator": "platform-overrides.php",
+        "scope": "deploy",
+        "confidence": "high",
+        "pinned": false,
+        "unparsed": false
+      }
+    ],
+    "not_evaluated": [
+      "the PHP runtime actually loaded is not queried: run php -i / php-fpm -i on the host",
+      "PHP extensions and their versions are not covered",
+      "the support state of PHP 8.5 was not in the source used (--releases-file without supported_versions)"
+    ],
+    "not_observed": [
+      "no exploitation observed — this script does not read logs",
+      "external sources not queried (--online / --cve not used); this report is inventory only"
+    ],
+    "coverage": {
+      "files_visited": 2234,
+      "declared_versions": 4,
+      "series_checked": 1,
+      "cve_checked": 0,
+      "online": false,
+      "not_evaluated": [
+        "the PHP runtime actually loaded is not queried: run php -i / php-fpm -i on the host",
+        "PHP extensions and their versions are not covered",
+        "the support state of PHP 8.5 was not in the source used (--releases-file without supported_versions)"
+      ]
+    }
+  }
+}

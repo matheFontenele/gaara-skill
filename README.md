@@ -235,7 +235,7 @@ The `tests/sandbox/Dockerfile` is an optional manual harness for exercising the 
 
 ### Verification
 
-Current result: **518 passed, 37 subtests passed** on Python 3.12.3 (exit 0) for the 3.10.0 working tree. The released 3.9.0 is green on Python 3.10 and 3.12 for commit `d52d2ff` ([run 46487948766](https://github.com/matheFontenele/gaara-skill/actions/runs/46487948766)); 3.10.0 is green on both for commit `4477339` ([run 46494473514](https://github.com/matheFontenele/gaara-skill/actions/runs/46494473514)).
+Current result: **518 passed, 37 subtests passed** on Python 3.12.3 (exit 0) on a clean clone of the 3.10.0 release commit. The released 3.9.0 is green on Python 3.10 and 3.12 for commit `d52d2ff` ([run 46487948766](https://github.com/matheFontenele/gaara-skill/actions/runs/46487948766)); 3.10.0 is green on both for commit `4477339` ([run 46494473514](https://github.com/matheFontenele/gaara-skill/actions/runs/46494473514)).
 
 The `525` in the 3.7.2 changelog is the historical count for that release. Version 3.8.0 removed 46 license and legal-page tests together with the commercial surface (479). 3.9.0 added three npm workspace tests and thirteen taint tests, for 495. 3.10.0 adds twenty-three: two runtime, three Trivy, five credential/RCE regression, four taint regression and nine precision-gate tests, for **518**. See [`docs/verification.md`](docs/verification.md) for commands, versions and evidence.
 

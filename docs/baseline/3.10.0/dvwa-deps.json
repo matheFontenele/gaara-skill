@@ -1,0 +1,162 @@
+{
+  "schema_version": "1.2",
+  "scan": {
+    "id": "gaara-20261130-a700",
+    "tool": "deps_audit",
+    "project": "api",
+    "target_commit": "502ac150ce37c20ca6e04cab7c5ca959f315f2d0",
+    "host": "matheus-ThinkCentre-M700",
+    "started_at": "2026-11-30T19:28:21Z",
+    "finished_at": "2026-11-30T19:28:21Z",
+    "window": {
+      "from": "2026-11-30T19:28:21Z",
+      "to": "2026-11-30T19:28:21Z"
+    },
+    "sources": [
+      "/tmp/gaara-baseline/DVWA/vulnerabilities/api/composer.json",
+      "/tmp/gaara-baseline/DVWA/vulnerabilities/api/composer.lock"
+    ],
+    "limits": {
+      "bytes_read": 15488,
+      "truncated": false,
+      "manifests_visited": 2,
+      "max_findings": 200,
+      "include_dev": false,
+      "include_examples": false,
+      "include_tests": false,
+      "since": null,
+      "online": true
+    }
+  },
+  "findings": [],
+  "summary": {
+    "verdict": "stable",
+    "counts": {
+      "critical": 0,
+      "high": 0,
+      "medium": 0,
+      "low": 0
+    },
+    "listing": {
+      "total": 0,
+      "shown": 0,
+      "truncated": false
+    },
+    "correlations": [],
+    "not_observed": [
+      "no advisory returned by the sources queried; this does not prove the absence of a flaw"
+    ],
+    "coverage": {
+      "manifests_found": 2,
+      "manifests_parsed": 2,
+      "manifests_failed": 0,
+      "dependencies": 6,
+      "dependencies_unique": 6,
+      "dependencies_unique_by_ecosystem": {
+        "packagist": 6
+      },
+      "dependencies_unpinned": 0,
+      "dependencies_resolved_by_workspace_lock": 0,
+      "dependencies_dev_excluded": 0,
+      "manifests_skipped_examples": 0,
+      "manifests_skipped_tests": 0,
+      "docker_images": 0,
+      "inventory": [
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "psr/log",
+          "version": "3.0.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/deprecation-contracts",
+          "version": "3.8.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/finder",
+          "version": "7.2.2",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/polyfill-ctype",
+          "version": "1.37.0",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "symfony/yaml",
+          "version": "8.1.11",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        },
+        {
+          "type": "library",
+          "ecosystem": "packagist",
+          "name": "zircote/swagger-php",
+          "version": "4.11.1",
+          "scope": "runtime",
+          "pinned": true,
+          "sources": [
+            "composer.lock"
+          ]
+        }
+      ],
+      "queried": 6,
+      "with_advisory": 0,
+      "skipped_ecosystems": [],
+      "sources": [
+        {
+          "name": "OSV.dev",
+          "url": "https://api.osv.dev/v1/querybatch",
+          "retrieved_at": "2026-11-30T17:49:24Z",
+          "stale": false,
+          "cached": false,
+          "error": null
+        },
+        {
+          "name": "CISA KEV",
+          "url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+          "retrieved_at": "2026-11-30T18:47:51Z",
+          "stale": false,
+          "cached": true,
+          "error": null
+        }
+      ],
+      "not_evaluated": [
+        "OWASP A01 (access control) and A06 (design): require route-by-route human review",
+        "source code outside PHP: no static analyzer in this version",
+        "business logic, authorization rules and secrets outside manifests",
+        "zero-days and flaws not yet published in OSV/NVD",
+        "the language runtime itself (PHP interpreter): not a package in any manifest, and OSV has no Packagist entry for php — use runtime_check.py --cve"
+      ]
+    }
+  }
+}

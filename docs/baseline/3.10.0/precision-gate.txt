@@ -1,0 +1,4 @@
+DVWA (sensitivity): total 31 (5 critical, 12 high, 14 medium, 0 low); expected 31 (5/12/14)
+Firefly III (precision): total 1 (0 critical, 0 high, 0 medium, 1 low); expected 1 (0/0/0)
+
+PASS: sensitivity and precision match the pinned expectations.

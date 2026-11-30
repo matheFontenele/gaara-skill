@@ -1,0 +1,95 @@
+{
+  "schema_version": "1.2",
+  "scan": {
+    "id": "gaara-20261130-3102",
+    "tool": "php_audit",
+    "host": "firefly-310",
+    "started_at": "2026-11-30T12:00:00Z",
+    "finished_at": "2026-11-30T12:00:00Z",
+    "window": {
+      "from": "2026-11-30T12:00:00Z",
+      "to": "2026-11-30T12:00:00Z"
+    },
+    "sources": [
+      "/tmp/firefly-public-check"
+    ],
+    "limits": {
+      "bytes_read": 8584727,
+      "lines_read": 215406,
+      "files_scanned": 1755,
+      "files_skipped": 0,
+      "truncated": false,
+      "max_file_bytes": 2097152,
+      "php_files": 1749,
+      "config_files": 6
+    },
+    "artifacts": [
+      {
+        "path": "/tmp/firefly-public-check/app/Services/Password/PwndVerifierV2.php",
+        "sha256": "9bf0949956abce094b365ec1eb7d78c2a3e16d19cbe2bc960fba2b6ad3972192",
+        "bytes": "2618",
+        "mtime": "2026-11-30T16:10:29Z"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "id": "F-001",
+      "title": "Fast hash used in a password lookup: sha1 (HIBP k-anonymity)",
+      "category": "posture/secrets",
+      "severity": "low",
+      "confidence": "high",
+      "evidence": [
+        {
+          "source": "/tmp/firefly-public-check/app/Services/Password/PwndVerifierV2.php",
+          "locator": "line 45",
+          "excerpt": "        $hash   = sha1($password);",
+          "redacted": true,
+          "source_type": "code"
+        }
+      ],
+      "impact": "The digest is used for the HIBP k-anonymity range query, not to store the password, and the fast hash is correct for that protocol; the residual risk is logging the digest or the password at debug level; verify the configured log level.",
+      "recommendation": {
+        "action": "investigate",
+        "requires_approval": false
+      },
+      "false_positive_notes": "This is not a false positive in the algorithm sense; check debug logging of the digest or password.",
+      "not_observed": [
+        "the production log level and persistence were not verified"
+      ],
+      "observations": {
+        "algorithm": "sha1",
+        "variable": "password",
+        "occurrences": 1
+      },
+      "origin": "script"
+    }
+  ],
+  "summary": {
+    "verdict": "stable",
+    "counts": {
+      "critical": 0,
+      "high": 0,
+      "medium": 0,
+      "low": 1
+    },
+    "security_counts": {
+      "critical": 0,
+      "high": 0,
+      "medium": 0,
+      "low": 1
+    },
+    "migration_work": {
+      "occurrences": 0,
+      "files": 0,
+      "symbols": {}
+    },
+    "correlations": [],
+    "not_observed": [
+      "lexical and pattern analysis: it does not run the code or follow flow between files",
+      "it does not assess business logic, access control, server configuration or transitive dependencies",
+      "vendor/ and node_modules were ignored; use --include-vendor to audit installed dependencies",
+      "effective runtime version not confirmed; run php -i / php-fpm -i on the server, and runtime_check.py for the declared version and its CVEs"
+    ]
+  }
+}
