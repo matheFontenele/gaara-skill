@@ -2,6 +2,26 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.13.0] — 2026-12-01
+
+### Changed
+
+- **Broader activation.** The `SKILL.md` description now front-loads broad, plain-language phrasings in English and Portuguese — "is my project/server safe, vulnerable, exposed or hacked?", "meu projeto e servidor estão vulneráveis, expostos?", "fui invadido?", "check my repo for secrets" — before the CVE, log, legacy-stack and hardening detail, so a vague defensive request about the user's own environment is a plausible skill match. It stays scoped to the user's own project/server and still refuses offensive work, pentesting and third-party scanning. Activation remains the harness's decision; the description only raises the odds.
+
+### Added
+
+- **`both` profile and broad-request intake.** The profiles table gains a `both` row for "my project and its server" and an intake paragraph: identify the artifact and the host, ask at most three questions, run `app` then `host`, declare every side not accessed in `not_evaluated`, and never answer a safe/vulnerable verdict.
+- **`adapters/always-on.md`.** Copy-paste always-on instruction for Claude Code (`CLAUDE.md`), Codex (`AGENTS.md`), Cursor (`.cursor/rules/*.mdc`), OpenCode (`instructions`) and Gemini CLI (`GEMINI.md`), with honest limits: it is an instruction the model follows, not a hook that intercepts the prompt. Linked from `README.md` and `adapters/README.md`.
+
+### Documentation
+
+- `README.md` gains "Making activation reliable" under Install. `docs/verification.md`, `docs/architecture.md` and `docs/demo.md` record 3.13.0.
+- Docs and routing only: scanners and the 564-test suite are unchanged.
+
+### Known limit
+
+- No text inside `SKILL.md` can force its own activation. A harness that does not read the rules file, or a model that overrides the instruction, still requires naming the skill or a harness-side hook/plugin, which is code per client and outside this repository.
+
 ## [3.12.0] — 2026-11-30
 
 ### Added

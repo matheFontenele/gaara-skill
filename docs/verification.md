@@ -2,12 +2,12 @@
 
 Evidence for the current release. Documentation-only changes do not alter the test count; rerun the commands below on the commit you are reviewing.
 
-This page describes **3.12.0**. The 3.11.0 release evidence is in its tag and changelog; the 3.10.0 and 3.9.0 evidence is preserved in `docs/baseline/3.10.0/` and `docs/baseline/3.9.0/` and is not rewritten.
+This page describes **3.13.0**. The 3.12.0 and 3.11.0 release evidence is in its tag and changelog; the 3.10.0 and 3.9.0 evidence is preserved in `docs/baseline/3.10.0/` and `docs/baseline/3.9.0/` and is not rewritten.
 
 ## Current suite
 
-- **Date:** 2026-11-30
-- **Gaara:** 3.12.0
+- **Date:** 2026-12-01
+- **Gaara:** 3.13.0
 - **Code commit:** `3441c70`, merged as `30779fa` (`Merge pull request #5`); CI ran on the PR head
 - **Local Python:** 3.12.3
 - **Command:** `python -m pytest -q`

@@ -19,6 +19,20 @@ the smallest configuration, per harness, that forces a human decision before
 | Claude Code | `claude-pretooluse-ask.py` | the hook: returns `permissionDecision: "ask"` for this guard |
 | Codex CLI | `codex-config.toml` | `approval_policy` and `sandbox_mode` |
 
+## Activation vs. approval
+
+These files control **approval** — whether a human is asked before a guarded
+action runs. They do not make Gaara load. A skill is invoked by the model from
+its `description`, and that is the harness's decision.
+
+For the other half — making the *skill* load on a broad defensive question —
+see **[`always-on.md`](always-on.md)**. It is a copy-paste instruction for
+`CLAUDE.md`, `AGENTS.md`, `.cursor/rules/`, OpenCode `instructions` and
+`GEMINI.md`. It is an instruction, not a hook: it makes the load the default
+where the harness reads it, and it is documented precisely because it cannot
+guarantee the load. The two halves are independent — install both if you want
+the skill to trigger and the action gate to exist.
+
 ## Honest limits
 
 - **"Allow always" defeats an `ask` rule.** OpenCode saves an approval as a

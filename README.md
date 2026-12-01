@@ -8,7 +8,7 @@
 
 Most security tools hand you a wall of CVEs and a risk score. Gaara explains **what the problem is, how it could happen, what the impact is, and what to do first** — while keeping a strict read-only default and an explicit approval gate for any change.
 
-> **Version 3.12.0 — English edition.** MIT licensed. Documented for Claude Code, Codex, Cursor, OpenCode and Gemini CLI; approval adapters are tested for OpenCode, Claude Code and Codex.
+> **Version 3.13.0 — English edition.** MIT licensed. Documented for Claude Code, Codex, Cursor, OpenCode and Gemini CLI; approval adapters are tested for OpenCode, Claude Code and Codex.
 
 ---
 
@@ -100,6 +100,24 @@ Verify the result, then start a **new session** and ask in natural language:
 ```bash
 test -f ~/.claude/skills/gaara/SKILL.md && echo "Gaara installed"
 ```
+
+### Making activation reliable
+
+Whether a skill is loaded is the harness's decision, not something `SKILL.md`
+can force. The `description` is the only text every client shows the model before
+loading, so 3.13.0 front-loads broad phrasings — "is my project/server safe,
+vulnerable, exposed or hacked?", "meu projeto e servidor estão vulneráveis?",
+"check my repo for secrets" — alongside the CVE, log and hardening routes. That
+raises the odds everywhere; it does not guarantee a match.
+
+For a stronger guarantee where the harness supports it, add an **always-on
+instruction** to the harness's own rules file (`CLAUDE.md`, `AGENTS.md`,
+`.cursor/rules/`, OpenCode `instructions`, `GEMINI.md`) telling it to load
+`gaara` before answering a defensive-security question about the user's own
+project or server. Copy-paste text and per-harness placement are in
+[`adapters/always-on.md`](adapters/always-on.md). It is an instruction the model
+follows, not a hook that intercepts the prompt; naming the skill ("use the gaara
+skill") is always the reliable fallback.
 
 Requirements: Python 3.10+ and standard Linux tools. No root is required for read-only analysis. Python 3.11+ uses only the standard library; on 3.10, install `tomli` (`python -m pip install tomli`) to read `poetry.lock` and `Cargo.lock`. `pytest` is needed only to run the test suite.
 
