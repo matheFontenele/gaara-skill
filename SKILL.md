@@ -1,7 +1,7 @@
 ---
 name: gaara
-description: Defensive security copilot for Linux servers and web applications. Triages auth and web logs for brute force, credential stuffing, scanning, path traversal, exploitation attempts and API abuse; investigates possible compromise; runs guided incident response; audits legacy and end-of-life stacks (PHP 5 and other unpatched runtimes) for dangerous patterns and missing patches; inventories project dependencies and correlates them with known vulnerabilities (CVE via OSV/NVD, active exploitation via CISA KEV, priority via EPSS), mapping findings to OWASP Top 10:2025; recommends and verifies hardening for SSH, firewall, fail2ban, TLS, file permissions and secrets. Use when the user asks to analyze logs, investigate suspicious activity, check server security posture, respond to an incident, evaluate an emergency CVE, check whether a project has vulnerabilities, check whether a running nginx build and configuration are exposed to a specific CVE, or harden a server. Also triggers on Portuguese requests about segurança, logs, invasão, vulnerabilidade, OWASP, CVE, hardening and vulnerabilidades.
-version: 3.12.0
+description: Defensive security copilot for the user's own Linux server, site, app or project repository. Use for any defensive question about it — "is my project/server safe, vulnerable, exposed or hacked?", "my project and server", "check my repo for secrets", "am I affected by this CVE?", "does my project have vulnerabilities?", "harden my server" — and in Portuguese "meu projeto e servidor estão seguros, vulneráveis, expostos?", "fui invadido?", "vulnerabilidades do meu projeto". Covers log triage (brute force, credential stuffing, scanning, path traversal, API abuse), incident response, legacy and EOL stacks (PHP 5 and other unpatched runtimes), dependency CVEs (OSV/NVD, CISA KEV, EPSS) mapped to OWASP Top 10:2025, secret scanning, nginx and PHP runtime advisories, and hardening for SSH, firewall, fail2ban, TLS and file permissions. Refuses offensive work, pentesting and scanning third parties.
+version: 3.13.0
 license: MIT
 ---
 
@@ -49,6 +49,9 @@ Identify the profile before choosing a script. What does not apply is declared i
 | Web application repository, no host access (macOS, laptop, Vercel) | `app` | `deps_audit.py`, `secrets_scan.py`, `app_surface.py` when the framework is Next.js, `data_exposure.py` when the database is Supabase, `php_audit.py` and `runtime_check.py` when the code is PHP | `harden_check.py`, `log_triage.py`, `ir_triage.sh` — there are no host logs or SSH/firewall here |
 | Linux server, with host access | `host` | `log_triage.py`, `harden_check.py`, `ir_triage.sh`, `deps_audit.py` on the deployed project | `php_audit.py` only if the code is available |
 | Legacy PHP application | `php` | `php_audit.py`, `runtime_check.py`, `deps_audit.py`, `legacy-stacks.md` | the rest, unless the request also covers the host or the logs |
+| A broad request about the user's **project and its server** ("is my project and server vulnerable?"), or a repository plus the host that runs it | `both` | the `app` rows, then the `host` rows | only what neither side provides (for example host logs when there is no access) |
+
+**Intake for a broad request.** "Is my project and server vulnerable?" is not a profile yet — it is an intake. Identify three things before running anything: the artifact (repository path) and the host (access path), the stack, and what prompted the question. Ask at most three questions, then run the union of `app` and `host` in that order and put in `not_evaluated` every side that was not accessed. Never answer "yes, it is vulnerable" or "no, it is safe": the answer is what was checked, what was found, and what was not assessed. When the request names neither a path nor a host, say which one you need and what you will run for each.
 
 ### Routes — open only the required reference
 
