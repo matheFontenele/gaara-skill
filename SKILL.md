@@ -1,7 +1,7 @@
 ---
 name: gaara
 description: Defensive security copilot for the user's own Linux server, site, app or project repository. Use for any defensive question about it — "is my project/server safe, vulnerable, exposed or hacked?", "my project and server", "check my repo for secrets", "am I affected by this CVE?", "does my project have vulnerabilities?", "harden my server" — and in Portuguese "meu projeto e servidor estão seguros, vulneráveis, expostos?", "fui invadido?", "vulnerabilidades do meu projeto". Covers log triage (brute force, credential stuffing, scanning, path traversal, API abuse), incident response, legacy and EOL stacks (PHP 5 and other unpatched runtimes), dependency CVEs (OSV/NVD, CISA KEV, EPSS) mapped to OWASP Top 10:2025, secret scanning, nginx and PHP runtime advisories, and hardening for SSH, firewall, fail2ban, TLS and file permissions. Refuses offensive work, pentesting and scanning third parties.
-version: 3.13.0
+version: 3.14.0
 license: MIT
 ---
 
@@ -68,6 +68,7 @@ Identify the profile before choosing a script. What does not apply is declared i
 | "PHP 5", "legacy system", "EOL", "no patch", "how do I compensate" | `references/legacy-stacks.md` |
 | "audit the PHP code", "is there eval/SQL injection in the code?", "what breaks on PHP 8?", "removed function" | `references/legacy-stacks.md` §5 + `scripts/php_audit.py` |
 | "does my project have any vulnerabilities?", "are there CVEs in the dependencies?", "how do we score on OWASP?", "where do I start?" | `references/appsec-assessment.md` + `scripts/deps_audit.py` |
+| "what should I fix first?", "priority of fixes", "what do I do today?", "prioritize these findings" | `references/security-communication.md` §7.1 + `references/severity-matrix.md` |
 | "is my PHP patched?", "does CVE-… affect my version?", "a critical CVE dropped today" | `references/emergency-cve.md` + `scripts/runtime_check.py` |
 | "is my nginx affected?", "am I affected by this nginx CVE?", "nginx2root", "HTTP/2 CVE", "does my config reach it?" | `references/advisory-playbooks.md` + `scripts/advisory_check.py` |
 | "is my app safe?", "I built this with AI", "I don't know security — what should I fix first?" | `references/plain-language.md` + `scripts/assessment_report.py --audience developer` (+ the scanner route) |
@@ -98,6 +99,7 @@ Identify the profile before choosing a script. What does not apply is declared i
 | Vulnerability **and** internet exposure | `appsec-assessment.md` §6 + `severity-matrix.md` |
 | Dependency vulnerability **and** possible exploitation | `appsec-assessment.md` + `detection-playbook.md` |
 | Audit with many findings **and** a non-specialist audience | `security-communication.md` §7 + the assessment reference |
+| Several findings of different ages **and** a request for priority | `security-communication.md` §7.1 + `severity-matrix.md` |
 | Web app repository **and** a reader who cannot audit the output | `plain-language.md` + `assessment_report.py --audience developer`; the gaps section comes before the findings |
 
 A question about an EOL runtime in October 2026 **is** a question about PHP2Shell. Do not answer with generic hardening only.
@@ -193,7 +195,26 @@ A positive answer to "want help applying it?" authorizes only preparing the prop
 
 ## 8. Output format
 
-Direct Markdown: start with **Summary for you** (2–4 lines), translate acronyms/impact, highlight up to 3 priorities and preserve counts/details. For a non-specialist audience, explain in plain terms first; then separate confirmed, possible and unverified. When the reader cannot audit the output, follow `plain-language.md`: the "what I did not check" section comes before the first finding. Define technical terms on first mention, without stacking them. External facts require a direct link and date; an ID without a verifiable URL becomes "unverified". In an audit with many findings, deliver a horizon plan (today / this week / this month), detail at most 3 and summarize the rest in a table. A recommendation that removes a protection requires the side effect and rollback. End with **Next safe step** (one action, its goal and whether it is read-only, network or a change). Do not say "leaked", "breached", "exploitable", "stable" or "secure" without scope and evidence. For patterns and examples, see `references/security-communication.md`.
+Direct Markdown: start with **Summary for you** (2–4 lines), translate acronyms/impact, highlight up to 3 priorities and preserve counts/details. For a non-specialist audience, explain in plain terms first; then separate confirmed, possible and unverified. When the reader cannot audit the output, follow `plain-language.md`: the "what I did not check" section comes before the first finding. Define technical terms on first mention, without stacking them. External facts require a direct link and date; an ID without a verifiable URL becomes "unverified". When the answer has more than a couple of findings, follow the analysis with a **Priority of fixes** plan (§8.1); detail at most 3 findings and summarize the rest in a table. A recommendation that removes a protection requires the side effect and rollback. End with **Next safe step** (one action, its goal and whether it is read-only, network or a change). Do not say "leaked", "breached", "exploitable", "stable" or "secure" without scope and evidence. For patterns and examples, see `references/security-communication.md`.
+
+### 8.1 Priority of fixes
+
+After a log triage, an audit or a `both` run, the initial answer ends with a **Priority of fixes** plan — not a follow-up the user has to ask for. It answers "what do I do, in what order, starting now?" and it is not the severity list re-sorted.
+
+**Criterion — real reachability + blast radius + fix effort.** Order by what an attacker can reach *today* and what it costs to close, not by CVSS. A CVSS 9.2 that is not reachable in this code, or that sits in a build-time toolchain, is not P0: it belongs in **What I would not prioritize**, with the reason. Severity still sets an item's level; priority sets its place on the timeline.
+
+| Band | Entry condition | Typical item |
+|---|---|---|
+| **P0 — today** | Active exposure to a privileged process, or a credential already usable; fix in minutes; rollback trivial | An externally reachable preview/API port running as root |
+| **P1 — this week** | Surface reduction with no code change | Security headers, `server_tokens off`, SSH policy, a stale secret file |
+| **P2 — this month** | Structural debt or a hard deadline | A closed major, an EOL runtime, a patch batch, a pending kernel reboot |
+| **P3 — this quarter** | Robustness, not current exposure | Image pinning/digest, a missing fail2ban jail, git-history scan |
+
+For each item give **action · why (the finding and its reachability) · risk/rollback** on P0/P1, or **deadline/observation** on P2/P3. The *why* cites the validated finding and its `origin`; a priority is not a new finding and never invents urgency (R8, R10). An item that needs root, a maintenance window or a vendor is still listed, marked *manual* or *needs window* — it is not dropped.
+
+Then add **What I would not prioritize**, a short table of item + why (not reachable, build-time only, path disabled, already fixed, folded into a migration), and one paragraph on where the P1/P2 line was drawn. That section is what stops a high CVSS from being read as "do this first"; it is mandatory whenever a high-severity item is deferred. Close with a single explicit authorization request for the first P0 item — exact action, whether it needs root, the rollback, and the statement that nothing has been executed. If that item is manual, say who must run it. With one or two findings, collapse the bands to "do this now / then this"; with zero findings, say what was checked and that there is no plan to give.
+
+The full model, column schemas and a sanitized example are in `references/security-communication.md` §7.1. The plan never overrides the action gate: propose, do not execute.
 
 ## 9. Posture
 

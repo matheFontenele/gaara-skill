@@ -8,7 +8,7 @@
 
 Most security tools hand you a wall of CVEs and a risk score. Gaara explains **what the problem is, how it could happen, what the impact is, and what to do first** — while keeping a strict read-only default and an explicit approval gate for any change.
 
-> **Version 3.13.0 — English edition.** MIT licensed. Documented for Claude Code, Codex, Cursor, OpenCode and Gemini CLI; approval adapters are tested for OpenCode, Claude Code and Codex.
+> **Version 3.14.0 — English edition.** MIT licensed. Documented for Claude Code, Codex, Cursor, OpenCode and Gemini CLI; approval adapters are tested for OpenCode, Claude Code and Codex.
 
 ---
 
@@ -154,7 +154,8 @@ Every answer follows the same order:
 1. **Summary for you** — what was found and whether it needs action now.
 2. **What it means** — the possible consequence, without claiming it already happened.
 3. **Confirmed / possible / unverified** — evidence, hypothesis and gap kept apart.
-4. **Next safe step** — one concrete action, its goal, effort, and whether it is read-only, network or a change.
+4. **Priority of fixes** — when there are several findings, a P0–P3 plan in the first answer, ordered by real reachability and fix effort rather than CVSS, with a *what I would not prioritize* table for deferred high-severity items and rollback on anything that changes the system.
+5. **Next safe step** — one concrete action, its goal, effort, and whether it is read-only, network or a change.
 
 For vulnerabilities, Gaara always uses four blocks:
 

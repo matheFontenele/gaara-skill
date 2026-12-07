@@ -2,6 +2,26 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.14.0] — 2026-12-07
+
+### Added
+
+- **Priority of fixes in the initial answer (`SKILL.md` §8.1).** After a log triage, an audit or a `both` run, the answer ends with a P0–P3 plan ordered by **real reachability + blast radius + fix effort**, not by CVSS. P0/P1 rows carry the action, the finding and reachability behind it, and the risk/rollback; P2/P3 rows carry the deadline or observation. A mandatory **What I would not prioritize** table records every deferred high-severity item — unreachable path, build-time toolchain, path disabled, already fixed, folded into a migration — with the reason, so a CVSS 9.2 does not read as "do this first". The plan closes with one authorization request for the first P0 item and states that nothing has been executed.
+- **Route and reference for prioritization.** The route table gains "what should I fix first?", "priority of fixes", "what do I do today?" and "prioritize these findings", and the mandatory combinations gain "several findings of different ages **and** a request for priority". `references/security-communication.md` §7.1 documents the bands, column schemas, the deferral table and a sanitized example; the module is now 2.1.0.
+
+### Changed
+
+- §8's "horizon plan (today / this week / this month)" is replaced by the §8.1 priority plan; the §7 posture report points to it and collapses empty bands. The pre-send checklist now requires the plan and the closing authorization.
+
+### Documentation
+
+- `docs/technical-guide.md` corrects the adapters note: `adapters/always-on.md` documents per-harness activation instructions (an instruction, not a hook) alongside the permission adapters.
+- Version 3.14.0. Documentation and routing only: scanners and the 564-test suite are unchanged.
+
+### Known limit
+
+- The plan orders findings that passed validation; it cannot invent an action the skill or its allowlist does not support. An item that needs root, a maintenance window or a vendor is listed as **manual**/**needs window**, not executed. A priority is not a new finding and never invents urgency.
+
 ## [3.13.0] — 2026-12-01
 
 ### Changed

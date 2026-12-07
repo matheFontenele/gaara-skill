@@ -211,7 +211,7 @@ For **Cursor/Cline**, use a rule file (`.cursor/rules/gaara.mdc` or `.clinerules
 
 For **chat/API without filesystem**, attach `SKILL.md` and the route reference; deliver commands for human execution instead of simulating tool output.
 
-These harness instructions are manual in this version. The tested surface is the Python suite and the OpenCode, Claude Code and Codex permission adapters. `AGENTS.md`, `manifest.json`, `references/agent-contract.md` and `scripts/install.py` are on the portability roadmap but are not in the repository yet. The `adapters/` directory holds *permission* adapters (§3.9) — not per-harness entry instructions.
+These harness instructions are manual in this version. The tested surface is the Python suite and the OpenCode, Claude Code and Codex permission adapters. `AGENTS.md`, `manifest.json`, `references/agent-contract.md` and `scripts/install.py` are on the portability roadmap but are not in the repository yet. The `adapters/` directory holds *permission* adapters (§3.9); `adapters/always-on.md` documents per-harness activation instructions — an instruction to the model, not a hook.
 
 ### 3.8 Copy and minimal runtime
 
