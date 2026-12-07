@@ -8,7 +8,7 @@ This page describes **3.14.0**. The 3.13.0, 3.12.0 and 3.11.0 release evidence i
 
 - **Date:** 2026-12-07
 - **Gaara:** 3.14.0
-- **Code commit:** `f5bc04a`, merged as `39e91f5` (`Merge pull request #6`); CI ran on the PR head
+- **Code commit:** `adc3f06`, merged as `e6b8553` (`Merge pull request #7`); CI ran on the PR head
 - **Local Python:** 3.12.3
 - **Command:** `python -m pytest -q`
 - **Result:** `564 passed, 37 subtests passed`, exit code `0`
@@ -33,10 +33,11 @@ python -m pip install tomli
 
 ## GitHub Actions
 
-- **3.13.0 run:** [46642790775](https://github.com/matheFontenele/gaara-skill/actions/runs/46642790775) (PR #6, head `f5bc04a`); [46642773133](https://github.com/matheFontenele/gaara-skill/actions/runs/46642773133) is the same tree on the branch push
-- **3.13.0 commit:** `f5bc04a`, merged as `39e91f5`
+- **3.14.0 run:** [47896296742](https://github.com/matheFontenele/gaara-skill/actions/runs/47896296742) (PR #7, head `adc3f06`); [47896272699](https://github.com/matheFontenele/gaara-skill/actions/runs/47896272699) is the same tree on the branch push
+- **3.14.0 commit:** `adc3f06`, merged as `e6b8553`
 - **Result:** green
 - **Jobs:** `test (3.10)` and `test (3.12)`
+- **3.13.0 run:** [46642790775](https://github.com/matheFontenele/gaara-skill/actions/runs/46642790775) (PR #6), commit `f5bc04a`, also green on both
 - **3.12.0 run:** [46505001931](https://github.com/matheFontenele/gaara-skill/actions/runs/46505001931) (PR #5), commit `3441c70`, also green on both
 - **3.11.0 run:** [46500447082](https://github.com/matheFontenele/gaara-skill/actions/runs/46500447082) (PR #4), commit `5433094`, also green on both
 - **3.10.0 run:** [46494473514](https://github.com/matheFontenele/gaara-skill/actions/runs/46494473514) (PR #3), commit `4477339`, also green on both
