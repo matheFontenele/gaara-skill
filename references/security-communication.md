@@ -1,6 +1,6 @@
 <!-- gaara-module
 id: security-communication
-version: 2.0.0
+version: 2.1.0
 requires: [finding-schema, severity-matrix]
 scripts: []
 -->
@@ -156,13 +156,7 @@ Do not invent SLA deadlines. If there is no policy or context, propose a relativ
 A server audit usually produces 8 to 12 findings. Do not deliver them all with the same weight: a non-specialist needs to know what to do **today**.
 
 1. **Summary for you** — 2–4 lines with the main risk, in plain words, and whether it is urgent.
-2. **Horizon plan** — at most three rows:
-
-| When | Action | What it reduces | Effort / owner |
-|---|---|---|---|
-| Today | {one containment action} | {concrete risk} | {minutes; needs root?} |
-| This week | {…} | {…} | {…} |
-| This month or project | {…} | {…} | {weeks; needs a window} |
+2. **Priority of fixes** — the §7.1 plan. In a short report, show only the bands that have an item; in a full audit, use P0–P3. It is part of the first answer, not a follow-up the user has to request.
 
 3. **At most three detailed findings** in the §2 pattern.
 4. **Remaining findings** in a one-line-per-item table (level, finding, action, evidence), omitting none.
@@ -181,6 +175,106 @@ Additional rules:
 - Do not use a configuration score as the measure of risk when an unsupported runtime exists: explain what the number measures and what it leaves out.
 - If the main risk **has no fix**, say so in the first line and separate containment (today) from migration (project).
 - If two numbers seem to contradict each other (for example, 46 banned IPs and none active now), explain it in one sentence — expired bans, a different window, a filter applied. An unexplained number becomes doubt about the rest of the report.
+
+### 7.1 Priority of fixes
+
+A severity list tells the reader what is bad. The priority plan tells them what to do, in what order, starting today. It belongs in the first answer after the analysis — a log triage, an audit or a combined project+server run — and it is built only from findings that passed validation.
+
+**Criterion — real reachability + blast radius + fix effort.** Apply it in that order:
+
+| Factor | Question | Effect |
+|---|---|---|
+| **Reachability** | Can an attacker outside the trust boundary reach the affected process, route or function *now*? | A confirmed exposed port outranks a critical CVE whose vulnerable function is never called |
+| **Blast radius** | If reached, what does it give: host control, account takeover, data, availability? | Sets the ceiling, not the position |
+| **Effort** | Minutes, days or a maintenance window; and the risk of the fix itself | Decides the band and whether it needs approval |
+
+Severity is not the sort key. A CVSS 9.2 with a verified disabled path, a build-time toolchain CVE in a static artifact, or a library the code never calls is **not** P0; it is listed under *what I would not prioritize*, with the reason. This is the difference between a risk-ranked plan and a scanner dump.
+
+#### Bands
+
+| Band | Entry condition | Default deadline |
+|---|---|---|
+| **P0 — today** | Active external exposure to a privileged process, or a credential already usable; fix in minutes; rollback trivial | Same day |
+| **P1 — this week** | Surface reduction with no code change | Seven days |
+| **P2 — this month** | Structural debt or a hard date: closed major, EOL runtime, pending kernel/reboot, patch batch | The date or a scheduled window |
+| **P3 — this quarter** | Robustness, not current exposure | The quarter |
+
+#### Columns
+
+P0 and P1 need a rollback, because the reader is being asked to change a live system:
+
+| # | Action | Why (finding + reachability) | Risk / rollback |
+|---|---|---|---|
+| 1 | {one imperative action, target named} | {the finding, its origin and the fact that makes it reachable} | {residual risk; how to undo, in one step} |
+
+P2 and P3 need the deadline or the dependency instead:
+
+| # | Action | Why (finding + reachability) | Deadline / observation |
+|---|---|---|---|
+| 8 | {one action} | {finding; what blocks it} | {date, or "with item N", or the window requirement} |
+
+Rules:
+
+- One action per row, imperative, with the target named. "Fix the server" is not an item.
+- The *why* cites the finding's `origin`/`validation_status` and the reachability fact. It does not restate CVSS and does not invent a new finding (R8, R10).
+- A change that removes a protection states the side effect and the rollback (R7, §7). "Close the external port" is only safe to recommend when the traffic path was traced and the rollback is one rule.
+- An item that needs root, a maintenance window or a vendor is still listed, marked *manual* or *needs window*. Dropping it hides work the reader must schedule.
+- No padding: 2 to 12 items, most important first. With one or two findings, collapse to "do this now / then this"; do not emit empty bands. With zero findings, say what was checked and that there is no plan to give.
+
+#### What I would not prioritize
+
+Mandatory whenever a high-severity item is deferred. It is the section that stops a reader from treating CVSS as the order:
+
+| Item | Why not now |
+|---|---|
+| {CVE / finding, with CVSS if quoted} | {not reached by this code; build-time only; path disabled; already fixed; folded into the {major} migration} |
+
+Follow it with one short paragraph: where the P1/P2 line was drawn and why, and how many items are waiting on a window. If a deferred item is a real risk under a condition, name the condition — do not hide it.
+
+#### Closing
+
+End with one explicit authorization request for the first P0 item: the exact command or change, whether it needs root, the rollback, and the statement that nothing has been executed. If the item is manual, say who must run it. A positive answer authorizes preparing the proposal at the action gate, not executing it.
+
+#### Sanitized example
+
+```markdown
+### Priority of fixes
+
+Criterion: real reachability + blast radius + fix effort. A CVSS critical
+that is not reachable in this code appears at the end, not first.
+
+**P0 — today**
+
+| # | Action | Why | Risk / rollback |
+|---|---|---|---|
+| 1 | Close the preview port in the firewall and stop the preview server | A second service, outside the reverse proxy, was reachable from the internet and ran as root; confirmed from outside | Low: the site enters through the proxy, so the external port is not in the path. Rollback: reopen the rule |
+
+**P1 — this week**
+
+| # | Action | Why | Observation |
+|---|---|---|---|
+| 2 | Add HSTS, X-Content-Type-Options and Referrer-Policy; `server_tokens off` | No HSTS today, so SSL-strip is possible; the banner advertises the exact server version | Start HSTS with a short max-age; it is hard to reverse |
+
+**P2 — this month**
+
+| # | Action | Why | Deadline |
+|---|---|---|---|
+| 3 | Move the web framework to the next supported major | The installed major left security support; most advisories have no fix in it | Before the next feature |
+
+**What I would not prioritize**
+
+| Item | Why not now |
+|---|---|
+| CVE-… (CVSS 9.x) | The vulnerable function is not called by this code; folded into item 3 |
+| Frontend build-tool CVE | Build-time only; the deployed artifact is static |
+
+The P1/P2 line is the difference between a configuration change and a
+migration that needs a test window. One item is waiting on that window.
+
+Nothing has been executed. To start P0 item 1, I need your explicit
+authorization to change the firewall and stop the preview process; the
+rollback is reopening the rule.
+```
 
 ---
 
@@ -246,6 +340,8 @@ The example must be adapted to the evidence: do not say a rule is public if you 
 
 - [ ] Does the first part answer "what does this mean for me?"
 - [ ] Is there exactly one recommended action for today, with effort and root requirement?
+- [ ] When there are multiple findings, is there a Priority of fixes plan ordered by reachability and effort, not CVSS, with a "what I would not prioritize" table for any deferred high-severity item?
+- [ ] Does the plan end with the authorization request for the first P0 item and the statement that nothing has been executed?
 - [ ] Does every recommendation that removes a protection state the side effect and how to revert it?
 - [ ] Does the report separate containment from the definitive fix when there is no patch?
 - [ ] Does the sources table have a link, not just a name and a date?
