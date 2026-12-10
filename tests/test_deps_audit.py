@@ -805,5 +805,80 @@ class EndToEndTests(unittest.TestCase):
                             for f in result["findings"]))
 
 
+class StackViewTests(unittest.TestCase):
+    """The offline technology map: frameworks, rendering mode, containers."""
+
+    def _project(self, root: Path, dependencies: dict[str, str],
+                 dev: dict[str, str] | None = None) -> None:
+        dev = dev or {}
+        (root / "package.json").write_text(json.dumps({
+            "name": "stack-probe", "version": "1.0.0",
+            "dependencies": dependencies, "devDependencies": dev,
+        }), encoding="utf-8")
+        packages: dict[str, dict[str, object]] = {
+            "": {"name": "stack-probe", "version": "1.0.0"}}
+        for name, version in {**dependencies, **dev}.items():
+            entry: dict[str, object] = {"version": version}
+            if name in dev:
+                entry["dev"] = True
+            packages[f"node_modules/{name}"] = entry
+        (root / "package-lock.json").write_text(json.dumps({
+            "name": "stack-probe", "lockfileVersion": 3, "packages": packages,
+        }), encoding="utf-8")
+
+    def test_stack_flags_rsc_runtime(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._project(root, {"react": "19.0.0", "react-dom": "19.0.0",
+                                 "react-server-dom-webpack": "19.0.0"})
+            code, out, err = run_main([str(root), "--stack", "--format", "json"])
+            self.assertEqual(code, 0, err)
+            stack = json.loads(out)
+            self.assertEqual(stack["rendering"]["mode"], "rsc")
+            self.assertIn("react-server-dom-webpack", stack["rendering"]["packages"])
+            self.assertIn("React Server Components",
+                          {item["technology"] for item in stack["technologies"]})
+
+    def test_stack_marks_plain_react_as_client(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._project(root, {"react": "19.0.0", "react-dom": "19.0.0"},
+                          dev={"vite": "6.0.0"})
+            code, out, err = run_main([str(root), "--stack", "--format", "json"])
+            self.assertEqual(code, 0, err)
+            stack = json.loads(out)
+            self.assertEqual(stack["rendering"]["mode"], "client")
+            roles = {item["technology"]: item["role"] for item in stack["technologies"]}
+            self.assertEqual(roles["React"], "frontend library")
+            self.assertEqual(roles["Vite"], "build tool")
+
+    def test_stack_marks_next_without_rsc(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._project(root, {"next": "14.2.3", "react": "18.2.0"})
+            code, out, err = run_main([str(root), "--stack", "--format", "json"])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(json.loads(out)["rendering"]["mode"], "next")
+
+    def test_stack_declares_unparsed_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "pyproject.toml").write_text("[project]\nname = 'x'\n", encoding="utf-8")
+            code, out, err = run_main([str(root), "--stack", "--format", "json"])
+            self.assertEqual(code, 0, err)
+            notes = " ".join(json.loads(out)["not_assessed"])
+            self.assertIn("pyproject.toml", notes)
+
+    def test_stack_markdown_is_offline_and_names_rendering(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._project(root, {"react": "19.0.0", "react-dom": "19.0.0"})
+            code, out, err = run_main([str(root), "--stack", "--format", "md"])
+            self.assertEqual(code, 0, err)
+            self.assertIn("Offline, read-only", out)
+            self.assertIn("## Frontend rendering", out)
+            self.assertIn("--online --refresh", out)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

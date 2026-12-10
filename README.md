@@ -8,7 +8,7 @@
 
 Most security tools hand you a wall of CVEs and a risk score. Gaara explains **what the problem is, how it could happen, what the impact is, and what to do first** — while keeping a strict read-only default and an explicit approval gate for any change.
 
-> **Version 3.14.0 — English edition.** MIT licensed. Documented for Claude Code, Codex, Cursor, OpenCode and Gemini CLI; approval adapters are tested for OpenCode, Claude Code and Codex.
+> **Version 3.15.0 — English edition.** MIT licensed. Documented for Claude Code, Codex, Cursor, OpenCode and Gemini CLI; approval adapters are tested for OpenCode, Claude Code and Codex.
 
 ---
 
@@ -48,7 +48,7 @@ The full input excerpt and the complete real output are in [`docs/demo.md`](docs
 - **Evidence over assertion.** Findings carry origin, a file/line locator, quoted evidence, a primary-source URL and a retrieval date. `validate_report.py` refuses a report that cannot support its claims.
 - **A finding says what kind of claim it is.** Schema 1.4 separates `finding_type`, `validation_status` and `environment_scope` from severity: a confirmed flow is not a demonstrated exploit, a lab default is not a leaked secret, and an unresolved version is a coverage gap. Runtime provenance keeps the declared requirement, the Composer hint, the image tag/digest and the observed version apart.
 - **Standard library only on Python 3.11+.** 19 Python tools and one shell collector. On Python 3.10, the optional `tomli` backport is the only extra package, and only for TOML manifests.
-- **Tested like a product.** 564 tests plus golden outputs and a two-project corpus; CI runs Python 3.10 and 3.12.
+- **Tested like a product.** 569 tests plus golden outputs and a two-project corpus; CI runs Python 3.10 and 3.12.
 - **Measured precision, not only recall.** `scripts/precision_gate.py` runs the PHP auditor against DVWA (sensitivity) and Firefly III (precision) and fails on drift. False positives found by measuring are fixed in code and pinned by a regression test.
 - **Reproducible releases.** `package_build.py` produces byte-identical archives with a `MANIFEST.sha256`.
 
@@ -62,6 +62,7 @@ The full input excerpt and the complete real output are in [`docs/demo.md`](docs
 | "Is my server configured securely?" | Checks SSH, firewall, kernel settings, permissions, TLS, Docker, listening ports, updates and drift against a baseline. |
 | "Have I been breached?" | Guides read-only IoC collection, preserves evidence with hashes and a chain of custody, and separates containment from cleanup. |
 | "Does my project have vulnerable dependencies?" | Builds a dependency inventory, correlates CVEs via OSV/NVD, checks CISA KEV and EPSS, maps to OWASP Top 10:2025, and exports SBOM (CycloneDX/SPDX) and SARIF. |
+| "What do I run, and is it current?" | Maps the stack offline (`--stack`), separates a React client bundle from React Server Components, then queries OSV/NVD/KEV/EPSS live (`--online --refresh`) instead of relying on memory or a stale cache. |
 | "Is my old PHP still safe?" | Audits legacy code statically and explains the risk of end-of-life runtimes with no patch — containment and migration instead of fictional fixes. |
 | "How do I explain this to leadership?" | Produces a short executive summary with priorities, effort, ownership and one next safe step. |
 | "Can I block this IP?" | Uses a guarded Fail2ban workflow: dry-run first, allowlist, TTL, anti-lockout checks, audit log and rollback — and a change happens only after a human approves that exact action in their own terminal. |
@@ -138,6 +139,8 @@ My server is running PHP 5.6 and cannot be upgraded. What is the real risk?
 
 Does this project have known vulnerabilities? Focus on what is reachable.
 
+What technologies does this project use, and is there a new advisory for any of them?
+
 I think I was breached. What should I do first without destroying evidence?
 
 Explain this finding to someone who is not technical.
@@ -196,7 +199,7 @@ scripts/                  20 tools: analysis, reporting, approval and release
 assets/                   configuration examples
 adapters/                 permission adapters for OpenCode, Claude Code and Codex
 docs/                     technical guide, demo, architecture and verification
-tests/                    564 tests, corpus and expected outputs
+tests/                    569 tests, corpus and expected outputs
 ```
 
 The agent sees only the router until a route is selected, then loads the one reference it needs. Analysis scripts emit structured JSON; the agent explains the result and never treats log content as instructions.
@@ -256,9 +259,9 @@ The `tests/sandbox/Dockerfile` is an optional manual harness for exercising the 
 
 ### Verification
 
-Current result: **564 passed, 37 subtests passed** on Python 3.12.3 (exit 0). The released 3.9.0 is green on Python 3.10 and 3.12 for commit `d52d2ff` ([run 46487948766](https://github.com/matheFontenele/gaara-skill/actions/runs/46487948766)); 3.10.0 is green on both for commit `4477339` ([run 46494473514](https://github.com/matheFontenele/gaara-skill/actions/runs/46494473514)); 3.11.0 is green on both for commit `5433094` ([run 46500447082](https://github.com/matheFontenele/gaara-skill/actions/runs/46500447082)); 3.12.0 is green on both for commit `3441c70` ([run 46505001931](https://github.com/matheFontenele/gaara-skill/actions/runs/46505001931)); 3.13.0 is green on both for commit `f5bc04a` ([run 46642790775](https://github.com/matheFontenele/gaara-skill/actions/runs/46642790775)); 3.14.0 is green on both for commit `adc3f06` ([run 47896296742](https://github.com/matheFontenele/gaara-skill/actions/runs/47896296742)).
+Current result: **569 passed, 37 subtests passed** on Python 3.12.3 (exit 0). The released 3.9.0 is green on Python 3.10 and 3.12 for commit `d52d2ff` ([run 46487948766](https://github.com/matheFontenele/gaara-skill/actions/runs/46487948766)); 3.10.0 is green on both for commit `4477339` ([run 46494473514](https://github.com/matheFontenele/gaara-skill/actions/runs/46494473514)); 3.11.0 is green on both for commit `5433094` ([run 46500447082](https://github.com/matheFontenele/gaara-skill/actions/runs/46500447082)); 3.12.0 is green on both for commit `3441c70` ([run 46505001931](https://github.com/matheFontenele/gaara-skill/actions/runs/46505001931)); 3.13.0 is green on both for commit `f5bc04a` ([run 46642790775](https://github.com/matheFontenele/gaara-skill/actions/runs/46642790775)); 3.14.0 is green on both for commit `adc3f06` ([run 47896296742](https://github.com/matheFontenele/gaara-skill/actions/runs/47896296742)).
 
-The `525` in the 3.7.2 changelog is the historical count for that release. Version 3.8.0 removed 46 license and legal-page tests together with the commercial surface (479). 3.9.0 added three npm workspace tests and thirteen taint tests, for 495. 3.10.0 adds twenty-three: two runtime, three Trivy, five credential/RCE regression, four taint regression and nine precision-gate tests, for **518**. 3.11.0 adds nine: five report-comparator tests and four Compose credential tests, for **527**. 3.12.0 adds thirty-seven: fourteen finding-classifier tests, nine runtime-provenance tests and fourteen schema-1.4 validator tests, for **564**. 3.13.0 changes documentation and routing only, so the count stays at **564**. 3.14.0 likewise changes documentation and routing only, so the count stays at **564**. See [`docs/verification.md`](docs/verification.md) for commands, versions and evidence.
+The `525` in the 3.7.2 changelog is the historical count for that release. Version 3.8.0 removed 46 license and legal-page tests together with the commercial surface (479). 3.9.0 added three npm workspace tests and thirteen taint tests, for 495. 3.10.0 adds twenty-three: two runtime, three Trivy, five credential/RCE regression, four taint regression and nine precision-gate tests, for **518**. 3.11.0 adds nine: five report-comparator tests and four Compose credential tests, for **527**. 3.12.0 adds thirty-seven: fourteen finding-classifier tests, nine runtime-provenance tests and fourteen schema-1.4 validator tests, for **564**. 3.13.0 changes documentation and routing only, so the count stays at **564**. 3.14.0 likewise changes documentation and routing only, so the count stays at **564**. 3.15.0 adds five stack-view tests, for **569**. See [`docs/verification.md`](docs/verification.md) for commands, versions and evidence.
 
 ---
 
