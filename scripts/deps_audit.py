@@ -17,7 +17,9 @@ recommendation with command and rollback, and execution depends on approval.
 Usage:
     ./deps_audit.py .
     ./deps_audit.py . --format md
+    ./deps_audit.py . --stack                     # offline technology map
     ./deps_audit.py . --online
+    ./deps_audit.py . --online --refresh          # ignore the cache (new advisories)
     ./deps_audit.py . --online --nvd off --cache-dir ~/.cache/gaara
     ./deps_audit.py . --online --offline            # uses only the cache
     ./deps_audit.py . --format cyclonedx --output sbom.cdx.json
@@ -71,7 +73,7 @@ except ModuleNotFoundError:  # pragma: no cover - Python 3.10
 
 SCHEMA_VERSION = "1.4"
 SCRIPT_ORIGIN = "script"
-GAARA_VERSION = "3.14.0"
+GAARA_VERSION = "3.15.0"
 TOOL = "deps_audit"
 USER_AGENT = f"gaara-deps-audit/{GAARA_VERSION} (+https://github.com/matheFontenele/gaara-skill)"
 EXCERPT_MAX = 500
@@ -1914,6 +1916,199 @@ def inventory_records(inventory: Inventory) -> list[dict[str, Any]]:
     ))
 
 
+# A manifest names a package; a technology can be a package or a mode. This map
+# only labels what is already in the inventory. RSC is the exception worth
+# naming: `react` alone is a client library, and an RSC advisory does not apply
+# to it — the mode is decided by the presence of `react-server-dom-*`.
+STACK_TECHNOLOGIES: dict[str, dict[str, tuple[str, str]]] = {
+    "packagist": {
+        "laravel/framework": ("Laravel", "backend framework"),
+        "symfony/framework-bundle": ("Symfony", "backend framework"),
+        "symfony/http-kernel": ("Symfony HttpKernel", "backend component"),
+        "guzzlehttp/guzzle": ("Guzzle", "HTTP client"),
+        "league/commonmark": ("CommonMark", "library"),
+        "phpoffice/phpspreadsheet": ("PhpSpreadsheet", "library"),
+        "nesbot/carbon": ("Carbon", "library"),
+    },
+    "npm": {
+        "next": ("Next.js", "frontend framework"),
+        "react": ("React", "frontend library"),
+        "react-dom": ("React DOM", "frontend library"),
+        "react-server-dom-webpack": ("React Server Components", "RSC runtime"),
+        "react-server-dom-parcel": ("React Server Components", "RSC runtime"),
+        "react-server-dom-turbopack": ("React Server Components", "RSC runtime"),
+        "vue": ("Vue", "frontend framework"),
+        "nuxt": ("Nuxt", "frontend framework"),
+        "@angular/core": ("Angular", "frontend framework"),
+        "svelte": ("Svelte", "frontend framework"),
+        "@sveltejs/kit": ("SvelteKit", "frontend framework"),
+        "astro": ("Astro", "frontend framework"),
+        "vite": ("Vite", "build tool"),
+        "react-scripts": ("Create React App", "build tool"),
+        "webpack": ("webpack", "build tool"),
+        "typescript": ("TypeScript", "language tool"),
+    },
+}
+
+PACKAGE_MANAGER_FORMATS = {
+    "composer.json": "Composer (PHP)",
+    "composer.lock": "Composer (PHP)",
+    "package.json": "npm (Node.js)",
+    "package-lock.json": "npm (Node.js)",
+    "npm-shrinkwrap.json": "npm (Node.js)",
+    "yarn.lock": "Yarn (Node.js)",
+    "pnpm-lock.yaml": "pnpm (Node.js)",
+    "requirements.txt": "pip (Python)",
+    "constraints.txt": "pip (Python)",
+    "poetry.lock": "Poetry (Python)",
+    "Pipfile.lock": "Pipenv (Python)",
+    "go.mod": "Go modules",
+    "Cargo.lock": "Cargo (Rust)",
+    "Gemfile.lock": "Bundler (Ruby)",
+    "pom.xml": "Maven (Java)",
+    "gradle.lockfile": "Gradle (Java)",
+    "packages.lock.json": "NuGet (.NET)",
+    "Dockerfile": "Docker",
+}
+
+
+def stack_records(inventory: Inventory, root: Path) -> dict[str, Any]:
+    """Offline technology map: frameworks, rendering mode, containers and
+    package managers. It lists what the manifests name; it does not query an
+    advisory and does not turn a package into a finding."""
+    technologies: list[dict[str, Any]] = []
+    seen: set[tuple[str, str, str]] = set()
+    for package in inventory.packages:
+        name_role = STACK_TECHNOLOGIES.get(package.ecosystem, {}).get(package.name.lower())
+        if name_role is None:
+            continue
+        identity = (package.ecosystem, package.name.lower(), package.version)
+        if identity in seen:
+            continue
+        seen.add(identity)
+        technologies.append({
+            "technology": name_role[0],
+            "package": package.name,
+            "version": package.version,
+            "role": name_role[1],
+            "ecosystem": package.ecosystem,
+            "scope": package.scope,
+            "source": _display(Path(package.source), root),
+            "line": package.line,
+        })
+
+    npm = {p.name.lower() for p in inventory.packages if p.ecosystem == "npm"}
+    rsc = sorted(n for n in npm if n.startswith("react-server-dom-"))
+    if rsc:
+        rendering = {
+            "mode": "rsc",
+            "packages": rsc,
+            "detail": ("React Server Components runtime in the dependency graph: "
+                       "RSC advisories apply to these packages; query them."),
+        }
+    elif "next" in npm:
+        rendering = {
+            "mode": "next",
+            "packages": ["next"],
+            "detail": ("Next.js is present. RSC depends on the router and the React "
+                       "version; verify the app router and react-server-dom-* before "
+                       "treating an RSC advisory as applicable."),
+        }
+    elif "react" in npm or "react-dom" in npm:
+        rendering = {
+            "mode": "client",
+            "packages": sorted(n for n in npm if n in {"react", "react-dom"}),
+            "detail": ("React in a client bundle: no react-server-dom-* package in the "
+                       "graph, so RSC advisories are not applicable to this dependency "
+                       "set. Confirm there is no server rendering layer outside the manifests."),
+        }
+    else:
+        rendering = {"mode": "none", "packages": [],
+                     "detail": "No React/Next.js signal in the manifests."}
+
+    package_managers = sorted({
+        PACKAGE_MANAGER_FORMATS[m.fmt]
+        for m in inventory.manifests
+        if m.fmt in PACKAGE_MANAGER_FORMATS
+    })
+    containers = [{
+        "image": p.name,
+        "tag": p.version,
+        "source": _display(Path(p.source), root),
+        "line": p.line,
+        "pinned": p.pinned,
+        "note": "tag pinned" if p.pinned else "floating tag (latest)",
+    } for p in inventory.docker_images]
+
+    not_assessed = [
+        "advisories: this view does not query them; run --online --refresh on the same project",
+        "the language runtime itself (PHP/Node/Java) is not a package in a manifest; use runtime_check.py or the container tag",
+        "Docker image layers are not scanned by this view (pass --trivy to a full run)",
+    ]
+    if inventory.unresolved_manifests:
+        names = sorted({Path(m).name for m in inventory.unresolved_manifests})
+        not_assessed.append("manifests with no parser: " + ", ".join(names)
+                            + " (their technologies stay out of this map)")
+    if inventory.unpinned:
+        not_assessed.append(f"{len(inventory.unpinned)} declared range(s) without a resolved "
+                            "version: the range is shown, not an installed version")
+
+    return {
+        "project": root.name,
+        "root": str(root),
+        "offline": True,
+        "technologies": technologies,
+        "rendering": rendering,
+        "package_managers": package_managers,
+        "containers": containers,
+        "not_assessed": not_assessed,
+        "counts": {
+            "technologies": len(technologies),
+            "containers": len(containers),
+            "package_managers": len(package_managers),
+            "unparsed_manifests": len(inventory.unresolved_manifests),
+        },
+        "next": "deps_audit.py . --online --refresh  (query the advisories for every technology above)",
+    }
+
+
+def render_stack_markdown(stack: dict[str, Any]) -> str:
+    lines = [f"# Stack inventory — {stack['project']}", "",
+             "**Offline, read-only.** Lists the technologies the manifests name; it "
+             "does not query advisories. Run `deps_audit.py . --online --refresh` to "
+             "query them.", "",
+             "## Technologies", "",
+             "| Technology | Version | Role | Ecosystem | Scope | Source |",
+             "|---|---|---|---|---|---|"]
+    if stack["technologies"]:
+        for item in stack["technologies"]:
+            lines.append(f"| {item['technology']} | {item['version']} | {item['role']} | "
+                         f"{item['ecosystem']} | {item['scope']} | `{item['source']}:{item['line']}` |")
+    else:
+        lines.append("| — | — | — | — | — | no mapped framework in the manifests |")
+    rendering = stack["rendering"]
+    lines += ["", "## Frontend rendering", "", f"**{rendering['mode']}** — {rendering['detail']}"]
+    if rendering["packages"]:
+        lines.append("")
+        lines.append("Packages: " + ", ".join(f"`{p}`" for p in rendering["packages"]))
+    lines += ["", "## Package managers", ""]
+    managers = [f"- {m}" for m in stack["package_managers"]] or ["- none detected"]
+    lines += managers
+    lines += ["", "## Containers", ""]
+    if stack["containers"]:
+        lines += ["| Image | Tag | Pinned | Source |", "|---|---|---|---|"]
+        for item in stack["containers"]:
+            pinned = "yes" if item["pinned"] else f"no — {item['note']}"
+            lines.append(f"| {item['image']} | {item['tag']} | {pinned} | "
+                         f"`{item['source']}:{item['line']}` |")
+    else:
+        lines.append("- none detected")
+    lines += ["", "## Not assessed", ""]
+    lines += [f"- {note}" for note in stack["not_assessed"]]
+    lines += ["", "## Next", "", f"`{stack['next']}`"]
+    return "\n".join(lines)
+
+
 def _unique_by_ecosystem(packages: list[Package]) -> dict[str, int]:
     """Unique dependency count per ecosystem, so entries vs unique can be reconciled."""
     counts: dict[str, int] = {}
@@ -2561,6 +2756,8 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
                         help="project directories or files (default: .)")
     parser.add_argument("--inventory", action="store_true",
                         help="offline inventory only (default when --online is not used)")
+    parser.add_argument("--stack", action="store_true",
+                        help="offline technology inventory: frameworks, rendering mode, containers, package managers")
     parser.add_argument("--online", action="store_true",
                         help="query OSV, KEV, EPSS and NVD")
     parser.add_argument("--trivy", nargs="?", const="trivy", default=None, metavar="PATH",
@@ -2657,6 +2854,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.inventory:
         args.online = False
+    if args.stack:
+        args.online = False
 
     root = Path(args.paths[0]).resolve() if args.paths else Path.cwd()
     if not root.exists():
@@ -2679,6 +2878,20 @@ def main(argv: Sequence[str] | None = None) -> int:
                                                            args.include_examples, args.include_tests)
 
     inventory = build_inventory(root, files)
+
+    if args.stack:
+        if args.format not in {"json", "md"}:
+            print("--stack accepts only --format json or md", file=sys.stderr)
+            return 2
+        stack = stack_records(inventory, root)
+        output = (render_stack_markdown(stack) if args.format == "md"
+                  else json.dumps(stack, ensure_ascii=False, indent=2))
+        if args.output:
+            Path(args.output).write_text(output + "\n", encoding="utf-8")
+        else:
+            print(output)
+        return 0
+
     # The dev filter changes the dependency count, and the count changes the
     # finding count. A run that drops scope without saying so produces a report
     # nobody can compare with the previous one, so the number is kept.

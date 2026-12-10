@@ -2,17 +2,17 @@
 
 Evidence for the current release. Documentation-only changes do not alter the test count; rerun the commands below on the commit you are reviewing.
 
-This page describes **3.14.0**. The 3.13.0, 3.12.0 and 3.11.0 release evidence is in their tags and changelog; the 3.10.0 and 3.9.0 evidence is preserved in `docs/baseline/3.10.0/` and `docs/baseline/3.9.0/` and is not rewritten.
+This page describes **3.15.0**. The 3.14.0, 3.13.0, 3.12.0 and 3.11.0 release evidence is in their tags and changelog; the 3.10.0 and 3.9.0 evidence is preserved in `docs/baseline/3.10.0/` and `docs/baseline/3.9.0/` and is not rewritten.
 
 ## Current suite
 
-- **Date:** 2026-12-07
-- **Gaara:** 3.14.0
+- **Date:** 2026-12-10
+- **Gaara:** 3.15.0
 - **Code commit:** `adc3f06`, merged as `e6b8553` (`Merge pull request #7`); CI ran on the PR head
 - **Local Python:** 3.12.3
 - **Command:** `python -m pytest -q`
-- **Result:** `564 passed, 37 subtests passed`, exit code `0`
-- **Collection:** `python -m pytest --collect-only -q` → `564 tests collected`
+- **Result:** `569 passed, 37 subtests passed`, exit code `0`
+- **Collection:** `python -m pytest --collect-only -q` → `569 tests collected`
 
 Reproduce:
 
@@ -199,7 +199,7 @@ That accounts for the 46-test difference (479). The npm workspace fix adds 3 and
 | precision gate | 9 |
 | **Total** | **518** |
 
-3.11.0 adds 9 more: five in `tests/test_report_compare.py` and four in `tests/test_secrets_scan.py` (three Compose cases and the quoted-value dedup), for **527**. 3.12.0 adds 37: 14 in `tests/test_finding_classify.py`, 9 runtime-provenance tests and 14 schema-1.4 validator tests, for **564**.
+3.11.0 adds 9 more: five in `tests/test_report_compare.py` and four in `tests/test_secrets_scan.py` (three Compose cases and the quoted-value dedup), for **527**. 3.12.0 adds 37: 14 in `tests/test_finding_classify.py`, 9 runtime-provenance tests and 14 schema-1.4 validator tests, for **564**. 3.15.0 adds 5 in `tests/test_deps_audit.py` for the stack view, for **569**.
 
 ## Post-integration audit (3.9.0, historical)
 

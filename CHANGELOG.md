@@ -2,6 +2,32 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.15.0] — 2026-12-10
+
+### Added
+
+- **Offline stack inventory (`deps_audit.py --stack`).** Lists the technologies the manifests name — backend framework and major, frontend framework, package managers, container tags — and reports the frontend **rendering mode**: `rsc` when a `react-server-dom-*` package is in the graph, `next` when Next.js is present, `client` when React is in a client bundle with no RSC runtime. Markdown and JSON, read-only, no network. It reuses the existing parsers and declares unparsed manifests and unresolved ranges in `not_assessed`.
+- **R11 — Stack inventory and live sweep.** Before a dependency or security conclusion, name the detected technologies and the source queried in this session with its date; use `--stack` to map them and `--online --refresh` to query them. A framework feature can carry an advisory without a separate package (React Server Components, an auth guard, a queue worker): say whether the feature is used and record the advisory as **not applicable** with the evidence, not as absent. A 24 h cache or an offline run does not support "no known vulnerabilities".
+- **Framework and feature advisories** (`references/vuln-sources.md` §3.9). The package-vs-feature distinction, the vendor/advisory source per ecosystem, and the `rsc`/`next`/`client` rules: `react` is the same library in both modes, so the runtime package is the signal, and a client bundle is explicitly not applicable to an RSC advisory. `references/appsec-assessment.md` §4.2 starts with the stack map, §4.3 adds the live sweep, and §7.3 names the technologies in coverage.
+- Routes: "what technologies do I run?", "did I miss a recent CVE?", "is there something new for React/Next.js/Laravel?", "keep me current"; mandatory combinations for a recent/framework advisory beside a "no vulnerabilities" claim, and for React/Next.js with an RSC advisory.
+
+### Changed
+
+- The standard flow now inventories the stack before the packages and queries live for a "new/current" question. README gains a "what do I run, and is it current?" row and a matching quick-start prompt.
+
+### Fixed
+
+- A React frontend could be present as packages and still never be named as a technology, so an RSC advisory was either missed or dismissed without evidence. `--stack` now names it and states the mode; the answer distinguishes "RSC runtime in the graph" from "client bundle, RSC not applicable", and the advisory is recorded with that reason.
+
+### Verification
+
+- 5 new tests in `tests/test_deps_audit.py` for the stack view: RSC runtime, plain React as client, Next.js without RSC, an unparsed manifest in `not_assessed`, and the Markdown footer. Suite: **569 passed, 37 subtests passed**.
+- Live check on 2026-12-10: `deps_audit.py --online` on a lockfile with `react-server-dom-webpack` 19.0.0 returned the RSC advisories from OSV (RCE and DoS) with fixed versions; the same query for `react` 19.0.0 returned none. The miss was applicability, not the source.
+
+### Known limit
+
+- `--stack` is a map, not a scan: a framework outside the map is still queried by the package inventory, but a feature enabled by configuration without a package is only visible if the agent reads the config and the code. The view does not query advisories, and it cannot prove the deployed artifact matches the lockfile.
+
 ## [3.14.0] — 2026-12-07
 
 ### Added

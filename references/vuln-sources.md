@@ -156,6 +156,32 @@ GET https://www.php.net/releases/index.php?json&version=8.4
 - An alert name is not a source. "CISA — Critical Vulnerabilities in PHP require immediate patching" without a URL does not go into the table; cite the record you were able to open (NVD, OSV or GHSA) and say the alert was used as context.
 - When two IDs appear for the same problem, say in one line whether they are records of the same fact or of different components; do not stack identifiers without explaining the relationship.
 
+### 3.9 Framework and feature advisories
+
+OSV answers a package plus a version. A framework advisory does not always arrive that way, and this is where a technology is missed:
+
+- **The advisory targets a package the graph contains** — `react-server-dom-webpack`, `laravel/framework`, `symfony/http-kernel`. OSV catches it, but only if the package was inventoried. `deps_audit.py --stack` names the technology and the version so it is not lost among hundreds of transitive entries.
+- **The advisory targets a feature without its own package** — an auth guard selected in config, React Server Components enabled by the router, a queue worker, a WebSocket daemon. No manifest line names it. Read the configuration and the code, use `--stack` for the rendering mode, and state whether the feature is used before applying or dismissing the advisory.
+- **The advisory is brand new** — OSV, NVD and GHSA lag by hours to days. The vendor security page and the CVE Program record are the first machine-readable places, and the vendor page carries the fixed versions. A cached OSV answer from earlier in the day is not a "what is new" answer: use `--refresh`, or `--since <window>` for a delta.
+
+| Ecosystem | First place to check | Support / EOL page |
+|---|---|---|
+| React / React Server Components | `https://github.com/facebook/react/security/advisories` and OSV `npm` | `https://react.dev/versions` |
+| Next.js | `https://github.com/vercel/next.js/security/advisories` and OSV `npm` | `https://nextjs.org/support-policy` |
+| Laravel | `https://github.com/laravel/framework/security/advisories` and OSV `Packagist` | `https://laravel.com/docs/releases#support-policy` |
+| Symfony | `https://symfony.com/security` and OSV `Packagist` | `https://symfony.com/releases` |
+| Vue, Angular, Svelte, Nuxt | the project's security page and OSV `npm` | the project's release page |
+
+#### Rendering mode is the applicability fact
+
+`deps_audit.py --stack` returns `rendering.mode`:
+
+- **`rsc`** — a `react-server-dom-*` package is in the graph. RSC advisories apply to those packages; query them.
+- **`next`** — Next.js is present. RSC depends on the router and the React version; verify the app router before treating an RSC advisory as applicable.
+- **`client`** — React is in a client bundle and no `react-server-dom-*` package is in the graph. An RSC advisory is **not applicable** to this dependency set; that is a fact worth stating, not silence.
+
+`react` and `react-dom` are the same library in both modes. Do not use `react` alone as evidence that RSC is in use, and do not use a clean OSV result for `react` as evidence that an RSC advisory does not apply. The runtime package is the signal. When the stack view says `next`, read `next.config.*` and the router before deciding; when it says `client`, say why the advisory does not apply and what would change that answer.
+
 ---
 
 ## 4. Citation rules

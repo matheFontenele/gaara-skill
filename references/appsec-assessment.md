@@ -73,9 +73,14 @@ If the user already said this, do not ask again.
 
 ### 4.2 Inventory (offline, always)
 
+Start with the technology map, then the package inventory:
+
 ```bash
+python3 scripts/deps_audit.py /path/to/project --stack --format md
 python3 scripts/deps_audit.py /path/to/project --format md
 ```
+
+`--stack` names the backend framework, the frontend framework and its rendering mode (`client` for a React bundle, `rsc` when `react-server-dom-*` is in the graph, `next` when Next.js is present), the package managers and the container tags. It is a map, not a scan: a framework the map does not know is still in the package inventory and is queried by `--online`; a feature enabled by configuration without a package (an auth guard, a queue worker, RSC enabled by the router) is not visible in it and has to be read from the code. The map exists so the technology is named before the report says anything about it.
 
 Reads `composer.lock`, `composer.json`, `package.json`, `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml`, `requirements.txt`, `poetry.lock`, `Pipfile.lock`, `go.mod` (the build list), `go.sum` (only when no `go.mod` sits beside it), `Cargo.lock`, `Gemfile.lock`, `pom.xml`, `gradle.lockfile`, `packages.lock.json`, `Dockerfile` and, with `--os-packages`, `dpkg`/`rpm`.
 
@@ -104,6 +109,8 @@ Decision order, not execution order:
 2. **KEV** raises urgency: confirmed exploitation in the field.
 3. **EPSS** orders what is not in KEV.
 4. **NVD** confirms official CVSS and CWE.
+
+**Framework and brand-new advisories.** OSV decides affectedness for a package and a version, so the package must be in the inventory. A framework feature configured without a package — React Server Components enabled by the router, an auth guard chosen in config, a queue worker — is not in any manifest; `--stack` gives the rendering mode, and the code and configuration decide whether the advisory applies. When the question is about something recent, OSV/NVD/GHSA may lag: check the vendor security page and the CVE Program record, and use `--refresh` (or `--since <window>` for a delta) so a cached run does not answer a "what is new" question. `references/vuln-sources.md` §3.9 lists the sources per ecosystem and the `rsc`/`next`/`client` rules. State "not applicable" with the evidence instead of omitting the advisory.
 
 **OSV integration detail:** `POST /v1/querybatch` returns only `id` and `modified` for each advisory; to obtain aliases, severity, affected range and fixed versions, `deps_audit.py` also queries `GET /v1/vulns/{id}` and stores the response in the local cache. If that second step fails, the details must appear as **not assessed**, never treated as if they came complete from the batch response. The query sends package names and versions, not `.env` files or project content.
 
@@ -250,10 +257,13 @@ Translate on first mention any terms the audience may not know (for example, `co
 ```
 Dependencies: 118 identified · 2 without a resolved version
 Manifests:    5 found · 4 read · 1 failed
+Technologies: Laravel 11.46.1 · React 19.0.0 (client bundle) · nginx:alpine · PHP 8.2.35 (image)
 Sources:      OSV queried on {date} · KEV {date} · EPSS {date}
 Code:         PHP assessed · JS/Python not assessed
 Production:   not verified in this run
 ```
+
+Name the technologies the stack view found and, for each, whether it was queried or is not assessed; a technology that is not on this line was not considered. If a framework feature (RSC, an auth guard, a queue worker) was checked for applicability, say which mode was found (`rsc`, `next`, `client`) and why the advisory does or does not apply.
 
 Explain acronyms on first occurrence. If you use "high severity", say that it describes the technical seriousness of the advisory and does not confirm exposure or attack.
 
