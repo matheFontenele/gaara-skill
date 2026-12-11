@@ -1,6 +1,6 @@
 <!-- gaara-module
 id: security-communication
-version: 2.1.0
+version: 2.2.0
 requires: [finding-schema, severity-matrix]
 scripts: []
 -->
@@ -14,6 +14,8 @@ scripts: []
 ## 1. Principle
 
 Explain first **what this means for the system and which decision is needed**. Then offer evidence and technical detail. Do not assume familiarity with CVE, CVSS, lockfile, KEV, EPSS, SAST, IoC or tool names.
+
+The **default reader does not work with security**. A technical answer is not the neutral option: it moves the whole interpretation cost onto the reader. Lead in plain language, and let the technical layer carry the depth, evidence and identifiers. This is the default behaviour (`SKILL.md` §8.2, R12), not a mode the user has to ask for.
 
 Tone: respectful, direct, without alarmism and without treating the person as incapable. Use short sentences and explain each technical term the first time it appears.
 
@@ -41,6 +43,15 @@ When the subject is a vulnerability — CVE, outdated library, code flaw, insecu
 4. **How to prevent or remediate** — separate prevention from remediation, with effort, risk and rollback.
 
 The complete model, with examples and a checklist, is in `references/vulnerability-standard.md`. Do not replace the four blocks with a list of CVEs, CVSS scores and tool names.
+
+### 2.2 Two layers, plain first
+
+Every answer has a **plain layer** and a **technical layer**, in that order:
+
+1. **Plain layer (first).** One to three short sentences: what was checked, whether it needs action now, what it means for the reader and the one thing to do. No identifier, file path, tool name or severity code. Each finding adds one "so what?" sentence in ordinary words, with the concrete consequence and who could cause it. Severity becomes an action level: solve today / this week / this month / later.
+2. **Technical layer (after).** The proof for each item: evidence, `file:line`, CVE/GHSA, CVSS, sources with dates and commands, under a clear subheading. The four blocks for a vulnerability stay in plain words; the identifiers and evidence are what move here.
+
+The two layers must agree. The plain layer never hides, softens or adds a finding: the technical layer is delivered in full, and the limits and gaps (`not_evaluated`) are also stated in plain words. When the reader is the developer who can audit the output, `plain-language.md` defines the developer contract — the plain layer still leads the answer. See `SKILL.md` §8.2 and R12.
 
 ---
 
@@ -320,6 +331,28 @@ rollback is reopening the rule.
 
 The example must be adapted to the evidence: do not say a rule is public if you only read the local configuration; do not claim external access without an authorized check; do not attribute the port to Vite without identifying the process.
 
+### A whole answer: plain layer first, technical below
+
+A report that opens with identifiers and paths is the common failure. The same findings, reordered:
+
+**Too technical — the reader has to decode everything before knowing whether to worry**
+
+> `composer audit` exit 1; {flaw id} (CVSS 9.2) in `laravel/framework` 11.x; SSRF/RCE in a spreadsheet library; `npm audit` 191 findings (4 critical, 128 high); two routes without `auth`; a stored-XSS sink in a component.
+
+**Plain layer first — same findings, in the order the reader needs**
+
+> Your system has a few serious problems, and one of them is urgent. The token that keeps people logged in runs on a version of its framework that no longer receives security fixes, and a published flaw in it can let someone skip the login. Separately, two addresses that show history answer anyone, with no login. Most of the front-end warnings are in tools used only to build the site and never reach a visitor — four of them do, and those count.
+>
+> **Do today:** {the first concrete action and its rollback}. **This week:** {the next}. **This month:** {the next}.
+>
+> **What I did not check:** the production server (not accessed) and the build toolchain (not run).
+
+**Technical layer — proves the plain layer**
+
+> One block per vulnerability (what it is, how it happens, the impact, the fix), each with `file:line`, the flaw identifier, CVSS, source and date; the priority plan in §7.1.
+
+The plain layer states the effect and the order; the technical layer proves it. Neither replaces the other, and the findings, counts and gaps are identical in both.
+
 ### Too technical
 
 > `GHSA-...`, CVSS 8.9, package X version Y. Upgrade to Z. KEV absent.
@@ -339,6 +372,8 @@ The example must be adapted to the evidence: do not say a rule is public if you 
 ## 9. Checklist before sending
 
 - [ ] Does the first part answer "what does this mean for me?"
+- [ ] Does the answer open with a plain-language layer — no CVE, CVSS, file path, tool name or severity code — before any technical detail (§2.2, R12)?
+- [ ] Does every finding carry one "so what?" sentence in ordinary words, with the concrete consequence and who could cause it?
 - [ ] Is there exactly one recommended action for today, with effort and root requirement?
 - [ ] When there are multiple findings, is there a Priority of fixes plan ordered by reachability and effort, not CVSS, with a "what I would not prioritize" table for any deferred high-severity item?
 - [ ] Does the plan end with the authorization request for the first P0 item and the statement that nothing has been executed?

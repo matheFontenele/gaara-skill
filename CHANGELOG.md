@@ -2,6 +2,23 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.16.0] — 2026-12-11
+
+### Changed
+
+- **Plain language is the default output, not a mode.** `SKILL.md` §8.2 and the new **R12** require every answer to lead with a plain-language layer for a reader who does not work with security: one to three sentences on what was checked, what it means and the one action for today, with no CVE, CVSS, GHSA, file path, tool name or severity code. The technical layer — the four blocks for a vulnerability, evidence, identifiers, sources, dates and commands — follows under its own heading. Severity becomes an action level (solve today / this week / this month / later), and every finding carries one "so what?" sentence in ordinary words with the concrete consequence and who could cause it. Simplifying the wording drops no finding, count, limit or number.
+- **`references/security-communication.md`** makes the non-technical reader the default (§1, §2.2 two-layer rule), keeps the glossary (§3) and adds a whole-answer "too technical vs plain first" example (§8) and two checklist items (§9). The module is now 2.2.0.
+- **`references/plain-language.md`** states the audience ladder: the developer contract still applies when the reader can audit the output, but the plain layer always leads the answer.
+- A route for "explain in simple terms", "linguagem simples", "explica como leigo"; README "Why Gaara" and "How a response looks" updated.
+
+### Verification
+
+- Documentation and routing only: scanners and the 569-test suite are unchanged.
+
+### Known limit
+
+- Simpler wording is not less content. The technical layer still carries every finding, count, limit and source, and the limits are restated in plain words. If a "so what?" sentence cannot be written, the finding is unproven or noise and is not shipped.
+
 ## [3.15.0] — 2026-12-10
 
 ### Added

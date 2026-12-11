@@ -8,7 +8,7 @@
 
 Most security tools hand you a wall of CVEs and a risk score. Gaara explains **what the problem is, how it could happen, what the impact is, and what to do first** — while keeping a strict read-only default and an explicit approval gate for any change.
 
-> **Version 3.15.0 — English edition.** MIT licensed. Documented for Claude Code, Codex, Cursor, OpenCode and Gemini CLI; approval adapters are tested for OpenCode, Claude Code and Codex.
+> **Version 3.16.0 — English edition.** MIT licensed. Documented for Claude Code, Codex, Cursor, OpenCode and Gemini CLI; approval adapters are tested for OpenCode, Claude Code and Codex.
 
 ---
 
@@ -33,7 +33,7 @@ The full input excerpt and the complete real output are in [`docs/demo.md`](docs
 
 ## Why Gaara
 
-- **Plain language first.** Every finding starts with what it means for your system, not with an acronym.
+- **Plain language first.** Every answer leads with what it means for your system, in words that assume no security background; identifiers, evidence and commands follow in a separate technical layer.
 - **Evidence, not alarm.** Confirmed, possible and unverified are kept separate. An IP is not an identity; a CVE match is not a confirmed exploit.
 - **Read-only by default.** The analysis scripts do not change the host. A single guarded path exists for Fail2ban bans, with allowlist, TTL, audit and rollback.
 - **Sources or it didn't happen.** External claims require a direct link to the primary source and the retrieval date.
@@ -152,9 +152,9 @@ If the request is too broad, Gaara asks at most three questions: OS/stack, expos
 
 ## How a response looks
 
-Every answer follows the same order:
+Every answer leads with a **plain-language layer** for a reader who does not work with security — no CVE, CVSS, file path or tool name before its meaning — and the technical detail follows under its own heading. The order:
 
-1. **Summary for you** — what was found and whether it needs action now.
+1. **Summary for you** — what was found and whether it needs action now, in everyday words.
 2. **What it means** — the possible consequence, without claiming it already happened.
 3. **Confirmed / possible / unverified** — evidence, hypothesis and gap kept apart.
 4. **Priority of fixes** — when there are several findings, a P0–P3 plan in the first answer, ordered by real reachability and fix effort rather than CVSS, with a *what I would not prioritize* table for deferred high-severity items and rollback on anything that changes the system.
@@ -167,7 +167,7 @@ For vulnerabilities, Gaara always uses four blocks:
 3. **What the impact is**
 4. **How to prevent or remediate**
 
-Technical details (CVE, CVSS, file:line, sources) come after the explanation, not instead of it.
+Technical details (CVE, CVSS, file:line, sources) come after the explanation, not instead of it, and the plain layer never drops a finding, a count or a limit.
 
 ---
 

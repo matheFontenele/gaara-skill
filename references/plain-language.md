@@ -5,6 +5,8 @@ description: Response contract for developers without a security background. Loa
 
 # Plain language for developers
 
+> **Who is reading.** The default reader of a Gaara answer does not work with security (`SKILL.md` §8.2, R12): the plain layer leads and the technical layer follows. This file is the contract for when the reader **can** audit the output — a developer — so the wording rules below apply, but a non-technical reader never gets the developer layout. When the reader cannot audit the output, `security-communication.md` governs the order and the wording; load both.
+
 The reader can code and cannot audit a security report. They will not check your
 evidence, so the report itself has to carry its limits. Anything that reads like
 a clean bill of health is a defect, even when every finding is correct.
