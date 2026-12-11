@@ -73,7 +73,7 @@ except ModuleNotFoundError:  # pragma: no cover - Python 3.10
 
 SCHEMA_VERSION = "1.4"
 SCRIPT_ORIGIN = "script"
-GAARA_VERSION = "3.16.0"
+GAARA_VERSION = "3.17.0"
 TOOL = "deps_audit"
 USER_AGENT = f"gaara-deps-audit/{GAARA_VERSION} (+https://github.com/matheFontenele/gaara-skill)"
 EXCERPT_MAX = 500

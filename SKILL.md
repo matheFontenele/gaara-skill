@@ -1,7 +1,7 @@
 ---
 name: gaara
 description: Defensive security copilot for the user's own Linux server, site, app or project repository. Use for any defensive question about it — "is my project/server safe, vulnerable, exposed or hacked?", "my project and server", "check my repo for secrets", "am I affected by this CVE?", "does my project have vulnerabilities?", "harden my server" — and in Portuguese "meu projeto e servidor estão seguros, vulneráveis, expostos?", "fui invadido?", "vulnerabilidades do meu projeto". Covers log triage (brute force, credential stuffing, scanning, path traversal, API abuse), incident response, legacy and EOL stacks (PHP 5 and other unpatched runtimes), dependency CVEs (OSV/NVD, CISA KEV, EPSS) mapped to OWASP Top 10:2025, secret scanning, nginx and PHP runtime advisories, and hardening for SSH, firewall, fail2ban, TLS and file permissions. Refuses offensive work, pentesting and scanning third parties.
-version: 3.16.0
+version: 3.17.0
 license: MIT
 ---
 
@@ -159,27 +159,30 @@ If the request is vague ("is my server secure?"), **do not dump everything**. As
 
 ## 6. Finding format
 
-Every finding:
+Every finding answers three questions, in this order:
 
 ```
 [SEVERITY] Short, specific title
-In plain language: what was found and why it may matter
-Evidence:     redacted excerpt + source (file:line or time window)
-Confidence:   high | medium | low — and what is missing to confirm
-Impact:       possible consequence + who could exploit it + conditions not yet confirmed
-Recommendation: next safe step + goal + risk of the action
+What it is:          the flaw in plain words + how it happens
+                     (input/condition/affected part)
+What it can harm:    concrete impact + who could cause it
+                     + what is still unconfirmed
+How to fix/prevent:  the fix first + prevention + effort/risk/rollback
+Evidence:            redacted excerpt + source (file:line or time window)
+Confidence:          high | medium | low — and what is missing to confirm
 ```
+
+In Portuguese the labels are **O que é a falha**, **O que pode prejudicar** and **Como corrigir e prevenir**; keep the same three, in the same order, in every response language.
 
 Order by severity/confidence; one finding per fact. Separate confirmed, possible impact and unverified; do not confuse correlation with causation. Declare coverage/gaps and source+date for external facts. Do not call a mitigation a fix, nor an affected version a confirmed exploitation.
 
-For **vulnerabilities** (CVE, dependency, code flaw, insecure configuration or exposed service), use the mandatory four-block pattern, in this order:
+For **vulnerabilities** (CVE, dependency, code flaw, insecure configuration or exposed service), the same three answers, with the evidence after the explanation:
 
-1. **What it is** — plain explanation, with the identifier and source only afterwards.
-2. **How it happens** — required condition, affected part and exposure, without an attack tutorial.
-3. **What the impact is** — what can be affected and what is still unconfirmed.
-4. **How to prevent or remediate** — separate prevention from remediation, with effort, risk and rollback.
+1. **What it is** — the flaw in one or two plain sentences, then **how it happens**: which input, configuration or condition opens the path, the affected part and the exposure. Put the identifier, `file:line` and source after the explanation; no attack tutorial.
+2. **What it can harm** — the concrete impact, who could cause it and what is still unconfirmed. Separate possible impact from confirmed compromise.
+3. **How to fix and prevent** — the fix first (patch, configuration or code), then the prevention (process, test, monitoring); state the effort, the risk and the rollback. A change that removes a protection states the side effect.
 
-See `references/vulnerability-standard.md` for the complete model and language limits.
+See `references/vulnerability-standard.md` for the full model, the patch-first rules and a worked example.
 
 ## 7. Action gate
 
@@ -201,7 +204,7 @@ A positive answer to "want help applying it?" authorizes only preparing the prop
 
 ## 8. Output format
 
-Direct Markdown: start with **Summary for you** (2–4 lines) in plain language — the default reader does not work with security, so the plain layer comes first for every reader (§8.2) — translate acronyms/impact, highlight up to 3 priorities and preserve counts/details. Then separate confirmed, possible and unverified. The technical layer (the four blocks for a vulnerability, evidence, identifiers, sources and commands) follows under a clear subheading. When the reader can audit the output (a developer), follow `plain-language.md`; when they cannot, `security-communication.md` governs the wording. Define technical terms on first mention, without stacking them. External facts require a direct link and date; an ID without a verifiable URL becomes "unverified". When the answer has more than a couple of findings, follow the analysis with a **Priority of fixes** plan (§8.1); detail at most 3 findings and summarize the rest in a table. A recommendation that removes a protection requires the side effect and rollback. End with **Next safe step** (one action, its goal and whether it is read-only, network or a change). Do not say "leaked", "breached", "exploitable", "stable" or "secure" without scope and evidence. For patterns and examples, see `references/security-communication.md`.
+Direct Markdown: start with **Summary for you** (2–4 lines) in plain language — the default reader does not work with security, so the plain layer comes first for every reader (§8.2) — translate acronyms/impact, highlight up to 3 priorities and preserve counts/details. Then separate confirmed, possible and unverified. The technical layer (the three answers for a vulnerability, evidence, identifiers, sources and commands) follows under a clear subheading. When the reader can audit the output (a developer), follow `plain-language.md`; when they cannot, `security-communication.md` governs the wording. Define technical terms on first mention, without stacking them. External facts require a direct link and date; an ID without a verifiable URL becomes "unverified". When the answer has more than a couple of findings, follow the analysis with a **Priority of fixes** plan (§8.1); detail at most 3 findings and summarize the rest in a table. A recommendation that removes a protection requires the side effect and rollback. End with **Next safe step** (one action, its goal and whether it is read-only, network or a change). Do not say "leaked", "breached", "exploitable", "stable" or "secure" without scope and evidence. For patterns and examples, see `references/security-communication.md`.
 
 ### 8.1 Priority of fixes
 
@@ -232,7 +235,7 @@ Every answer has two layers. The first is for someone who does not work with sec
 - **Severity becomes an action level.** Say *solve today / this week / this month / later* (the §8.1 bands), not "high" on its own.
 - **Every finding gets one "so what?" sentence** in ordinary words, with the concrete consequence and who could cause it: "anyone on the internet can read a customer's history by changing the number at the end of the address".
 
-The second layer carries the proof: evidence, `file:line`, identifiers, sources, dates and commands, under a clear subheading. For a vulnerability, the four blocks (§6) stay in plain words and sit with the plain layer; the identifiers, CVSS, quoted lines and source URLs go in the technical lines. The two layers must agree. Simplifying the wording **never** drops a finding, a count, a limit or a number — the technical layer is delivered in full, and the limits and gaps are also stated in plain words. If you cannot write the "so what?" sentence in plain language, the finding is not ready: it is either unproven or noise.
+The second layer carries the proof: evidence, `file:line`, identifiers, sources, dates and commands, under a clear subheading. For a vulnerability, the three answers (§6) stay in plain words and sit with the plain layer; the identifiers, CVSS, quoted lines and source URLs go in the technical lines. The two layers must agree. Simplifying the wording **never** drops a finding, a count, a limit or a number — the technical layer is delivered in full, and the limits and gaps are also stated in plain words. If you cannot write the "so what?" sentence in plain language, the finding is not ready: it is either unproven or noise.
 
 Do not ask whether the reader wants it simpler; default to simple and let the technical layer carry the depth. When the reader *is* the developer who can audit the output, follow `references/plain-language.md` for the developer contract; the plain-language layer still leads the answer.
 

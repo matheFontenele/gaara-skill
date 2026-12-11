@@ -2,6 +2,23 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.17.0] — 2026-12-11
+
+### Changed
+
+- **One finding format: three answers.** Every finding now answers **What it is** (including how it happens), **What it can harm**, and **How to fix and prevent** — the pattern that produced the clearest review output. In Portuguese: **O que é a falha**, **O que pode prejudicar**, **Como corrigir e prevenir**. The evidence (`file:line`, CVE/GHSA, CVSS, source and date) follows the explanation, not the other way around.
+- `SKILL.md` §6 carries the three answers in the generic finding block and in the vulnerability pattern; the severity/confidence metadata stays, and the plain layer still leads (`§8.2`, R12).
+- `references/vulnerability-standard.md` is restructured to the three answers (module 2.1.0) and gains a worked example; `references/security-communication.md` §2.1 is aligned (module 2.3.0); `references/appsec-assessment.md` §7.2, `references/report-templates.md` §6, `README.md` and `docs/technical-guide.md` follow.
+- The patch-first, prevention and containment rules are unchanged: they now live under **How to fix and prevent**, still separating the fix from prevention and stating effort, risk and rollback.
+
+### Verification
+
+- Documentation and routing only: scanners and the 569-test suite are unchanged.
+
+### Known limit
+
+- Three answers are a contract, not a word limit. "What it is" still explains the mechanism and carries the evidence; "How to fix and prevent" still separates the fix from prevention, names the version that closes the advisory, and gives effort, risk and rollback. Simpler labels do not drop a finding, count or limit.
+
 ## [3.16.0] — 2026-12-11
 
 ### Changed
