@@ -2,6 +2,21 @@
 
 All notable changes to Gaara. The format follows Keep a Changelog and semantic versioning.
 
+## [3.18.0] — 2026-12-11
+
+### Fixed
+
+- **A compact table can no longer replace the finding contract.** `SKILL.md` §8 now says to detail at most 3 findings **each with the three answers**, and that the summary table is an index which never replaces "what it can harm" and "how to fix and prevent". The previous wording ("detail at most 3 findings and summarize the rest in a table") could be read as permission to table every finding, producing a scan summary that dropped the plain layer and both of the three answers.
+- **Every report template leads with the plain-language layer.** `references/report-templates.md` General rules gain rule 9 (module 2.1.0): every report opens with one to three plain sentences (no CVE, CVSS, path, tool name or severity code), any table is an index, and no finding ships as a lone row. The Posture template (§3), which opened with a score and a table, now carries the plain layer first.
+
+### Verification
+
+- Documentation and routing only: scanners and the 569-test suite are unchanged.
+
+### Known limit
+
+- The invariant covers the report path; it does not force the plain layer into a raw scanner JSON. The chat answer (`§8`) and the templates are the contract surface. A run that never loads the skill is outside this control — activation is harness-dependent, as declared.
+
 ## [3.17.0] — 2026-12-11
 
 ### Changed

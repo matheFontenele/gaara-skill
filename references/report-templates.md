@@ -1,6 +1,6 @@
 <!-- gaara-module
 id: report-templates
-version: 2.0.0
+version: 2.1.0
 requires: [finding-schema, vulnerability-standard]
 scripts: []
 -->
@@ -21,6 +21,7 @@ scripts: []
 6. **One recommendation per line of action**, with goal, effort and risk; for actions that change something, ask for approval.
 7. **No "possibly maybe".** If you do not know, write exactly what is missing to know.
 8. **The audience defines the language:** explain acronyms on first occurrence and keep the technical detail in its own section.
+9. **Every report opens with the plain-language layer** (`SKILL.md` §8.2, R12): one to three sentences, no CVE, CVSS, file path, tool name or severity code, saying what was looked at, what it means and what to do today. Any table (findings, top fixes, posture detail) is an **index or summary**; it never replaces the three answers (§6) on a finding you detail. A finding is never shipped as a lone table row: the row links to its "what it can harm" and "how to fix and prevent".
 
 ---
 
@@ -141,6 +142,8 @@ scripts: []
 
 ```markdown
 # Security posture — {host} — {date}
+
+{plain-language layer: 1–3 sentences, no CVE/CVSS/path/score, saying what was checked, whether it needs action now and what it means for the reader (§8.2)}
 
 **Score:** {0–100} ({Δ vs. last assessment})
 **Environment:** {OS, version, stack, exposure}
