@@ -8,7 +8,7 @@ This page describes **3.16.0**. The 3.15.0, 3.14.0, 3.13.0, 3.12.0 and 3.11.0 re
 
 - **Date:** 2026-12-11
 - **Gaara:** 3.16.0
-- **Code commit:** `e48e938`, merged as `53c1730` (`Merge pull request #8`); CI ran on the PR head
+- **Code commit:** `9499695`, merged as `8f6d544` (`Merge pull request #9`); CI ran on the PR head
 - **Local Python:** 3.12.3
 - **Command:** `python -m pytest -q`
 - **Result:** `569 passed, 37 subtests passed`, exit code `0`
@@ -33,10 +33,11 @@ python -m pip install tomli
 
 ## GitHub Actions
 
-- **3.15.0 run:** [48564322730](https://github.com/matheFontenele/gaara-skill/actions/runs/48564322730) (PR #8, head `e48e938`); [48564262960](https://github.com/matheFontenele/gaara-skill/actions/runs/48564262960) is the same tree on the branch push
-- **3.15.0 commit:** `e48e938`, merged as `53c1730`
+- **3.16.0 run:** [48793935151](https://github.com/matheFontenele/gaara-skill/actions/runs/48793935151) (PR #9, head `9499695`); [48793832293](https://github.com/matheFontenele/gaara-skill/actions/runs/48793832293) is the same tree on the branch push
+- **3.16.0 commit:** `9499695`, merged as `8f6d544`
 - **Result:** green
 - **Jobs:** `test (3.10)` and `test (3.12)`
+- **3.15.0 run:** [48564322730](https://github.com/matheFontenele/gaara-skill/actions/runs/48564322730) (PR #8), commit `e48e938`, also green on both
 - **3.14.0 run:** [47896296742](https://github.com/matheFontenele/gaara-skill/actions/runs/47896296742) (PR #7), commit `adc3f06`, also green on both
 - **3.13.0 run:** [46642790775](https://github.com/matheFontenele/gaara-skill/actions/runs/46642790775) (PR #6), commit `f5bc04a`, also green on both
 - **3.12.0 run:** [46505001931](https://github.com/matheFontenele/gaara-skill/actions/runs/46505001931) (PR #5), commit `3441c70`, also green on both
@@ -200,7 +201,7 @@ That accounts for the 46-test difference (479). The npm workspace fix adds 3 and
 | precision gate | 9 |
 | **Total** | **518** |
 
-3.11.0 adds 9 more: five in `tests/test_report_compare.py` and four in `tests/test_secrets_scan.py` (three Compose cases and the quoted-value dedup), for **527**. 3.12.0 adds 37: 14 in `tests/test_finding_classify.py`, 9 runtime-provenance tests and 14 schema-1.4 validator tests, for **564**. 3.15.0 adds 5 in `tests/test_deps_audit.py` for the stack view, for **569**.
+3.11.0 adds 9 more: five in `tests/test_report_compare.py` and four in `tests/test_secrets_scan.py` (three Compose cases and the quoted-value dedup), for **527**. 3.12.0 adds 37: 14 in `tests/test_finding_classify.py`, 9 runtime-provenance tests and 14 schema-1.4 validator tests, for **564**. 3.15.0 adds 5 in `tests/test_deps_audit.py` for the stack view, for **569**. 3.16.0 changes documentation and routing only, for **569**.
 
 ## Post-integration audit (3.9.0, historical)
 
