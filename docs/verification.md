@@ -8,7 +8,7 @@ This page describes **3.18.0**. The 3.17.0, 3.16.0, 3.15.0, 3.14.0, 3.13.0, 3.12
 
 - **Date:** 2026-12-11
 - **Gaara:** 3.18.0
-- **Code commit:** `fc1a4e0`, merged as `ef35bec` (`Merge pull request #10`); CI ran on the PR head
+- **Code commit:** `c55ae2b`, merged as `7b0b78e` (`Merge pull request #11`); CI ran on the PR head
 - **Local Python:** 3.12.3
 - **Command:** `python -m pytest -q`
 - **Result:** `569 passed, 37 subtests passed`, exit code `0`
@@ -33,6 +33,10 @@ python -m pip install tomli
 
 ## GitHub Actions
 
+- **3.18.0 run:** [48803679547](https://github.com/matheFontenele/gaara-skill/actions/runs/48803679547) (PR #11, head `c55ae2b`); [48803638577](https://github.com/matheFontenele/gaara-skill/actions/runs/48803638577) is the same tree on the branch push
+- **3.18.0 commit:** `c55ae2b`, merged as `7b0b78e`
+- **Result:** green
+- **Jobs:** `test (3.10)` and `test (3.12)`
 - **3.17.0 run:** [48800118822](https://github.com/matheFontenele/gaara-skill/actions/runs/48800118822) (PR #10, head `fc1a4e0`); [48800051677](https://github.com/matheFontenele/gaara-skill/actions/runs/48800051677) is the same tree on the branch push
 - **3.17.0 commit:** `fc1a4e0`, merged as `ef35bec`
 - **Result:** green
