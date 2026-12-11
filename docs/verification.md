@@ -8,7 +8,7 @@ This page describes **3.17.0**. The 3.16.0, 3.15.0, 3.14.0, 3.13.0, 3.12.0 and 3
 
 - **Date:** 2026-12-11
 - **Gaara:** 3.17.0
-- **Code commit:** `9499695`, merged as `8f6d544` (`Merge pull request #9`); CI ran on the PR head
+- **Code commit:** `fc1a4e0`, merged as `ef35bec` (`Merge pull request #10`); CI ran on the PR head
 - **Local Python:** 3.12.3
 - **Command:** `python -m pytest -q`
 - **Result:** `569 passed, 37 subtests passed`, exit code `0`
@@ -33,6 +33,10 @@ python -m pip install tomli
 
 ## GitHub Actions
 
+- **3.17.0 run:** [48800118822](https://github.com/matheFontenele/gaara-skill/actions/runs/48800118822) (PR #10, head `fc1a4e0`); [48800051677](https://github.com/matheFontenele/gaara-skill/actions/runs/48800051677) is the same tree on the branch push
+- **3.17.0 commit:** `fc1a4e0`, merged as `ef35bec`
+- **Result:** green
+- **Jobs:** `test (3.10)` and `test (3.12)`
 - **3.16.0 run:** [48793935151](https://github.com/matheFontenele/gaara-skill/actions/runs/48793935151) (PR #9, head `9499695`); [48793832293](https://github.com/matheFontenele/gaara-skill/actions/runs/48793832293) is the same tree on the branch push
 - **3.16.0 commit:** `9499695`, merged as `8f6d544`
 - **Result:** green
