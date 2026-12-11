@@ -1,6 +1,6 @@
 # Reproducible log-triage demo
 
-This walkthrough uses the sanitized fixture `tests/corpus/auth-sample.log` and the current Gaara 3.16.0 `scripts/log_triage.py`. It is a real script run: the output below is the command output, not an edited mock-up.
+This walkthrough uses the sanitized fixture `tests/corpus/auth-sample.log` and the current Gaara 3.17.0 `scripts/log_triage.py`. It is a real script run: the output below is the command output, not an edited mock-up.
 
 ## What the demo shows
 

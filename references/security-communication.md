@@ -1,6 +1,6 @@
 <!-- gaara-module
 id: security-communication
-version: 2.2.0
+version: 2.3.0
 requires: [finding-schema, severity-matrix]
 scripts: []
 -->
@@ -35,21 +35,20 @@ For multiple findings, show up to three priorities first; say how many additiona
 
 ### 2.1 Mandatory pattern for vulnerabilities
 
-When the subject is a vulnerability — CVE, outdated library, code flaw, insecure configuration or exposed service — **always** use the four blocks below, in this order:
+When the subject is a vulnerability — CVE, outdated library, code flaw, insecure configuration or exposed service — **always** answer the same three questions, in this order:
 
-1. **What it is** — the problem in plain language; identifier and source only afterwards.
-2. **How it happens** — required condition, affected part and exposure, without an attack walkthrough.
-3. **What the impact is** — what can be affected and what is still unconfirmed.
-4. **How to prevent or remediate** — separate prevention from remediation, with effort, risk and rollback.
+1. **What it is** — the flaw in plain language, then how it happens (the input, configuration or condition, the affected part and the exposure). Identifier and source only afterwards; no attack walkthrough.
+2. **What it can harm** — the concrete impact, who could cause it and what is still unconfirmed. Separate possible impact from confirmed compromise.
+3. **How to fix and prevent** — the fix first (patch, configuration or code), then prevention (process, test, monitoring), with effort, risk and rollback.
 
-The complete model, with examples and a checklist, is in `references/vulnerability-standard.md`. Do not replace the four blocks with a list of CVEs, CVSS scores and tool names.
+In Portuguese: **O que é a falha**, **O que pode prejudicar**, **Como corrigir e prevenir**. The complete model, the patch-first rules and a worked example are in `references/vulnerability-standard.md`. Do not replace the three answers with a list of CVEs, CVSS scores and tool names.
 
 ### 2.2 Two layers, plain first
 
 Every answer has a **plain layer** and a **technical layer**, in that order:
 
 1. **Plain layer (first).** One to three short sentences: what was checked, whether it needs action now, what it means for the reader and the one thing to do. No identifier, file path, tool name or severity code. Each finding adds one "so what?" sentence in ordinary words, with the concrete consequence and who could cause it. Severity becomes an action level: solve today / this week / this month / later.
-2. **Technical layer (after).** The proof for each item: evidence, `file:line`, CVE/GHSA, CVSS, sources with dates and commands, under a clear subheading. The four blocks for a vulnerability stay in plain words; the identifiers and evidence are what move here.
+2. **Technical layer (after).** The proof for each item: evidence, `file:line`, CVE/GHSA, CVSS, sources with dates and commands, under a clear subheading. The three answers for a vulnerability stay in plain words; the identifiers and evidence are what move here.
 
 The two layers must agree. The plain layer never hides, softens or adds a finding: the technical layer is delivered in full, and the limits and gaps (`not_evaluated`) are also stated in plain words. When the reader is the developer who can audit the output, `plain-language.md` defines the developer contract — the plain layer still leads the answer. See `SKILL.md` §8.2 and R12.
 
@@ -349,7 +348,7 @@ A report that opens with identifiers and paths is the common failure. The same f
 
 **Technical layer — proves the plain layer**
 
-> One block per vulnerability (what it is, how it happens, the impact, the fix), each with `file:line`, the flaw identifier, CVSS, source and date; the priority plan in §7.1.
+> One answer per vulnerability (what it is and how it happens, what it can harm, how to fix and prevent), each with `file:line`, the flaw identifier, CVSS, source and date; the priority plan in §7.1.
 
 The plain layer states the effect and the order; the technical layer proves it. Neither replaces the other, and the findings, counts and gaps are identical in both.
 

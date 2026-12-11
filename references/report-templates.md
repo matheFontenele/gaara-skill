@@ -238,7 +238,7 @@ When exporting IoCs, **remove unnecessary personal data** and state the purpose.
 
 ## 6. Project vulnerabilities
 
-Use the four-block pattern for **each vulnerability** explained. The report may have a summary and a coverage section, but the explanation of the finding always follows this order.
+Use the three-answer pattern for **each vulnerability** explained. The report may have a summary and a coverage section, but the explanation of the finding always follows this order.
 
 ```markdown
 # Dependency assessment — {project} — {date}
@@ -250,19 +250,16 @@ Use the four-block pattern for **each vulnerability** explained. The report may 
 
 ### {short name of the vulnerability}
 
-#### 1. What it is
-{simple explanation; only afterwards cite the CVE/GHSA, with link and date}
+#### 1. What it is (and how it happens)
+{simple explanation; then the required condition, affected part, exposure and limits — no attack walkthrough; only afterwards cite the CVE/GHSA, with link and date}
 
-#### 2. How it happens
-{required condition, affected part, exposure and limits; no attack walkthrough}
+#### 2. What it can harm
+{concrete impact; what is confirmed and what still needs confirmation}
 
-#### 3. What the impact is
-{possible impact; what is confirmed and what still needs confirmation}
+#### 3. How to fix and prevent
+**Fix:** {update, configuration or code}
 
-#### 4. How to prevent or remediate
-**Prevent:** {update, configuration, tool or process}
-
-**Remediate:** {containment, evidence, fix, credentials and verification, if applicable}
+**Prevent:** {process, test or monitoring}
 
 **Technical detail:** {affected version, fixed version, CVSS, CWE, file:line, source and date}
 

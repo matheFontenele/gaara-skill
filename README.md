@@ -6,9 +6,9 @@
 
 **Gaara is a defensive security copilot for Linux servers and web applications.** It reads the evidence, separates what is urgent from what can wait, and tells you the next safe step — in plain language, with sources and limits.
 
-Most security tools hand you a wall of CVEs and a risk score. Gaara explains **what the problem is, how it could happen, what the impact is, and what to do first** — while keeping a strict read-only default and an explicit approval gate for any change.
+Most security tools hand you a wall of CVEs and a risk score. Gaara explains **what the problem is, what it can harm, and how to fix and prevent it** — while keeping a strict read-only default and an explicit approval gate for any change.
 
-> **Version 3.16.0 — English edition.** MIT licensed. Documented for Claude Code, Codex, Cursor, OpenCode and Gemini CLI; approval adapters are tested for OpenCode, Claude Code and Codex.
+> **Version 3.17.0 — English edition.** MIT licensed. Documented for Claude Code, Codex, Cursor, OpenCode and Gemini CLI; approval adapters are tested for OpenCode, Claude Code and Codex.
 
 ---
 
@@ -160,12 +160,11 @@ Every answer leads with a **plain-language layer** for a reader who does not wor
 4. **Priority of fixes** — when there are several findings, a P0–P3 plan in the first answer, ordered by real reachability and fix effort rather than CVSS, with a *what I would not prioritize* table for deferred high-severity items and rollback on anything that changes the system.
 5. **Next safe step** — one concrete action, its goal, effort, and whether it is read-only, network or a change.
 
-For vulnerabilities, Gaara always uses four blocks:
+For vulnerabilities, Gaara always answers three questions:
 
-1. **What it is**
-2. **How it happens**
-3. **What the impact is**
-4. **How to prevent or remediate**
+1. **What it is** — and how it happens
+2. **What it can harm**
+3. **How to fix and prevent**
 
 Technical details (CVE, CVSS, file:line, sources) come after the explanation, not instead of it, and the plain layer never drops a finding, a count or a limit.
 
@@ -261,7 +260,7 @@ The `tests/sandbox/Dockerfile` is an optional manual harness for exercising the 
 
 Current result: **569 passed, 37 subtests passed** on Python 3.12.3 (exit 0). The released 3.9.0 is green on Python 3.10 and 3.12 for commit `d52d2ff` ([run 46487948766](https://github.com/matheFontenele/gaara-skill/actions/runs/46487948766)); 3.10.0 is green on both for commit `4477339` ([run 46494473514](https://github.com/matheFontenele/gaara-skill/actions/runs/46494473514)); 3.11.0 is green on both for commit `5433094` ([run 46500447082](https://github.com/matheFontenele/gaara-skill/actions/runs/46500447082)); 3.12.0 is green on both for commit `3441c70` ([run 46505001931](https://github.com/matheFontenele/gaara-skill/actions/runs/46505001931)); 3.13.0 is green on both for commit `f5bc04a` ([run 46642790775](https://github.com/matheFontenele/gaara-skill/actions/runs/46642790775)); 3.14.0 is green on both for commit `adc3f06` ([run 47896296742](https://github.com/matheFontenele/gaara-skill/actions/runs/47896296742)); 3.15.0 is green on both for commit `e48e938` ([run 48564322730](https://github.com/matheFontenele/gaara-skill/actions/runs/48564322730)); 3.16.0 is green on both for commit `9499695` ([run 48793935151](https://github.com/matheFontenele/gaara-skill/actions/runs/48793935151)).
 
-The `525` in the 3.7.2 changelog is the historical count for that release. Version 3.8.0 removed 46 license and legal-page tests together with the commercial surface (479). 3.9.0 added three npm workspace tests and thirteen taint tests, for 495. 3.10.0 adds twenty-three: two runtime, three Trivy, five credential/RCE regression, four taint regression and nine precision-gate tests, for **518**. 3.11.0 adds nine: five report-comparator tests and four Compose credential tests, for **527**. 3.12.0 adds thirty-seven: fourteen finding-classifier tests, nine runtime-provenance tests and fourteen schema-1.4 validator tests, for **564**. 3.13.0 changes documentation and routing only, so the count stays at **564**. 3.14.0 likewise changes documentation and routing only, so the count stays at **564**. 3.15.0 adds five stack-view tests, for **569**. 3.16.0 changes documentation and routing only, so the count stays at **569**. See [`docs/verification.md`](docs/verification.md) for commands, versions and evidence.
+The `525` in the 3.7.2 changelog is the historical count for that release. Version 3.8.0 removed 46 license and legal-page tests together with the commercial surface (479). 3.9.0 added three npm workspace tests and thirteen taint tests, for 495. 3.10.0 adds twenty-three: two runtime, three Trivy, five credential/RCE regression, four taint regression and nine precision-gate tests, for **518**. 3.11.0 adds nine: five report-comparator tests and four Compose credential tests, for **527**. 3.12.0 adds thirty-seven: fourteen finding-classifier tests, nine runtime-provenance tests and fourteen schema-1.4 validator tests, for **564**. 3.13.0 changes documentation and routing only, so the count stays at **564**. 3.14.0 likewise changes documentation and routing only, so the count stays at **564**. 3.15.0 adds five stack-view tests, for **569**. 3.16.0 changes documentation and routing only, so the count stays at **569**. 3.17.0 changes the finding format only, so the count stays at **569**. See [`docs/verification.md`](docs/verification.md) for commands, versions and evidence.
 
 ---
 

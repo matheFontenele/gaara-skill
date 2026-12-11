@@ -580,7 +580,7 @@ Main references:
 - `references/appsec-assessment.md` — project vulnerabilities and OWASP Top 10:2025 mapping;
 - `references/security-communication.md` — plain explanations, fact vs. hypothesis and non-specialist recommendations;
 - `references/plain-language.md` — report contract for readers who cannot audit the output (gaps first, no safety claim);
-- `references/vulnerability-standard.md` — four-block standard for explaining vulnerabilities;
+- `references/vulnerability-standard.md` — three-answer standard for explaining vulnerabilities;
 - `references/vuln-sources.md` — OSV, NVD, KEV, EPSS: endpoints, cache and citation;
 - `references/advisory-playbooks.md` — reviewed advisory data: verdict set, freshness, distribution backports and the publication checklist;
 - `references/incident-response.md` — incident response;

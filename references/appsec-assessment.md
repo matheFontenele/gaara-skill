@@ -219,21 +219,18 @@ Do not use "it is secure", "it is clean", "it was breached" or "credentials leak
 
 ### 7.2 Findings and confirmation
 
-Show up to three priorities first. For each vulnerability, use the mandatory four-block pattern:
+Show up to three priorities first. For each vulnerability, use the mandatory three-answer pattern:
 
 ```
 1. What it is
-   {plain explanation; CVE/GHSA, source and date only afterwards}
+   {plain explanation, then how it happens; CVE/GHSA, source and date only afterwards}
 
-2. How it happens
-   {required condition, affected part, exposure and limits}
+2. What it can harm
+   {concrete impact; what is confirmed and what still needs confirmation}
 
-3. What the impact is
-   {possible impact; what is confirmed and what still needs confirmation}
-
-4. How to prevent or remediate
-   Prevent: {update, configuration, tool or process}
-   Remediate: {containment, evidence, fix and verification, if applicable}
+3. How to fix and prevent
+   Fix: {update, configuration or code}
+   Prevent: {process, test or monitoring}
    Technical detail: {affected/fixed version, CVSS, CWE, file:line, source and date}
 ```
 
